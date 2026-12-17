@@ -100,3 +100,81 @@ test('Photon failure pauses suggestions; explicit search uses Nominatim; everyth
   const s3 = await P.search('somerset mrt', {mode: 'submit'});
   assert.strictEqual(s3.status, 'degraded'); assert.ok(s3.results.some(r => r.name === 'Somerset MRT Station'));
 });
+
+// ---- samePath: when may the wheelchair and standard routes be shown as one? (conservative: doubt → not the same)
+// Routes are built in local metres east (x) and north (y) of a point in Orchard, then converted to [lat, lng].
+const O = [1.3040, 103.8320], KM = 111320, COS = Math.cos(O[0] * Math.PI / 180);
+const ll = ([x, y]) => [O[0] + y / KM, O[1] + x / (KM * COS)];
+const lenOf = pts => pts.slice(1).reduce((t, p, i) => t + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+// A polyline through the given corner points, with a shape point every `spacing` metres (like a decoded polyline6 route).
+function walk(corners, spacing = 2) {
+  const out = [corners[0]];
+  for (let i = 1; i < corners.length; i++) { const [x1, y1] = corners[i - 1], [x2, y2] = corners[i], n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / spacing));
+    for (let s = 1; s <= n; s++) out.push([x1 + (x2 - x1) * s / n, y1 + (y2 - y1) * s / n]); }
+  return out;
+}
+const mkRoute = (pts, counts = {}, extra = {}) => ({geometry: pts.map(ll), distance_m: Math.round(lenOf(pts)), duration_s: Math.round(lenOf(pts) / 1.2), counts: {stairs: 0, elevator: 0, escalator: 0, crossing: 0, ...counts}, ...extra});
+const both = (a, b) => { const ab = Access.samePath(a, b), ba = Access.samePath(b, a); assert.strictEqual(ab, ba, 'samePath must give the same answer in both directions'); return ab; };
+const L = [[0, 0], [400, 0], [400, 300], [900, 300]]; // a 1.2 km walk with two turns
+
+test('samePath: the same path with different time estimates is one path, in both directions', () => {
+  const w = mkRoute(walk(L)), s = {...mkRoute(walk(L)), duration_s: 600};
+  assert.strictEqual(both(w, s), true);
+});
+
+test('samePath: different geometry resolution (dense, sparse, extra collinear points) is still the same path', () => {
+  assert.strictEqual(both(mkRoute(walk(L, 1)), mkRoute(walk(L, 25))), true, '1 m vs 25 m point spacing');
+  assert.strictEqual(both(mkRoute(walk(L, 2)), mkRoute(L)), true, 'dense polyline vs corners only');
+  assert.strictEqual(both(mkRoute(walk(L, 7)), mkRoute(walk(L, 3))), true, 'offset spacings that never share a point');
+});
+
+test('samePath: rounding-level offsets (under a metre) are the same path', () => {
+  assert.strictEqual(both(mkRoute(walk(L)), mkRoute(walk(L).map(([x, y]) => [x + 0.4, y - 0.4]))), true);
+});
+
+test('samePath: a short detour (e.g. a ramp around a stair section) is never merged, wherever it falls', () => {
+  const base = walk(L, 2);
+  for (let start = 20; start < base.length - 20; start += 7) { // slide a 16 m long, 12 m wide bypass along the whole route
+    // push sideways (perpendicular to the route's local direction), up to 12 m out
+    const det = base.map((p, i) => { if (i < start || i > start + 8) return p;
+      const q = base[i + 1] || p, r = base[i - 1] || p, dx = q[0] - r[0], dy = q[1] - r[1], len = Math.hypot(dx, dy) || 1, h = 12 * Math.sin((i - start) / 8 * Math.PI);
+      return [p[0] - dy / len * h, p[1] + dx / len * h]; });
+    const a = mkRoute(base), b = {...mkRoute(det), distance_m: a.distance_m}; // same reported length: geometry alone must catch it
+    assert.strictEqual(both(a, b), false, 'detour at point ' + start);
+  }
+});
+
+test('samePath: a parallel footway a few metres away (other side of the road, a linkway) is not the same path', () => {
+  for (const off of [4, 8, 15]) {
+    const shifted = walk(L).map(([x, y], i, all) => i > 40 && i < all.length - 40 ? [x, y + off] : [x, y]);
+    const a = mkRoute(walk(L)), b = {...mkRoute(shifted), distance_m: a.distance_m};
+    assert.strictEqual(both(a, b), false, off + ' m parallel offset');
+  }
+});
+
+test('samePath: same start and end but a different way between them is not the same path', () => {
+  const other = [[0, 0], [0, 300], [500, 300], [900, 300]]; // same length (1.2 km), different streets
+  const a = mkRoute(walk(L)), b = mkRoute(walk(other));
+  assert.strictEqual(a.distance_m, b.distance_m, 'test routes have equal length');
+  assert.strictEqual(both(a, b), false);
+});
+
+test('samePath: a different count of stairs, lifts, escalators or crossings is never merged, even on identical geometry', () => {
+  for (const k of ['stairs', 'elevator', 'escalator', 'crossing']) assert.strictEqual(both(mkRoute(walk(L)), mkRoute(walk(L), {[k]: 1})), false, k);
+});
+
+test('samePath: lengths more than 1% apart are not the same path; missing data is not the same path', () => {
+  const a = mkRoute(walk(L));
+  assert.strictEqual(both(a, {...mkRoute(walk(L)), distance_m: a.distance_m + 20}), false);
+  assert.strictEqual(Access.samePath(a, null), false);
+  assert.strictEqual(Access.samePath(a, {geometry: [ll([0, 0])], distance_m: 0}), false);
+  assert.strictEqual(Access.samePath(a, {...a, distance_m: undefined}), false);
+});
+
+test('samePath: fast enough for long, dense routes', () => {
+  const long = [[0, 0], [3000, 0], [3000, 2000], [6000, 2000], [6000, 4000]]; // 10 km
+  const a = mkRoute(walk(long, 1)), b = mkRoute(walk(long, 3)), t = process.hrtime.bigint();
+  assert.strictEqual(both(a, b), true);
+  const ms = Number(process.hrtime.bigint() - t) / 1e6;
+  assert.ok(ms < 250, '10 km dense comparison (4 runs) took ' + ms.toFixed(1) + ' ms');
+});

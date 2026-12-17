@@ -86,3 +86,10 @@ test('speaker uses one channel, deduplicates and respects pause and auto setting
   assert.strictEqual(assertive.textContent, 'Off route');
   assert.ok(!synth.spoken.includes('Off route'), 'never both channels');
 });
+
+test('compareSummary says when both profiles chose the same path', () => {
+  const r = {label: 'Walking route', duration_s: 720, distance_m: 596, counts: {stairs: 0, elevator: 0}, sameAs: {profile: 'standard', duration_s: 600}};
+  const s = A.compareSummary([r], 0, 0);
+  assert.match(s, /One route found: the wheelchair and standard profiles chose the same path\./);
+  assert.match(s, /Accessibility is not verified/);
+});

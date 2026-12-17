@@ -75,11 +75,18 @@ async function pick(page, which, query, how = 'keyboard') {
   ok('switching map style keeps one map instance and redraws the route', await page.evaluate(() => { const m = window.__pathway.getMap(), src = m.getSource('routes'); return window.__pathway.mapInits() === 1 && !!src && src._data.features.length > 0; }));
   ok('walking instructions listed', await page.locator('#steps li').count() > 2, (await page.locator('#steps li').first().innerText()).replace(/\s+/g, ' '));
   ok('wheelchair profile avoids mapped stairs', (st.routes.find(r => r.p === 'wheelchair') || {}).stairs === 0);
+  await page.waitForTimeout(900);
+  const pinHits = await page.evaluate(() => { const fabs = [...document.querySelectorAll('.fab')].map(f => f.getBoundingClientRect());
+    return [...document.querySelectorAll('.pin-wrap')].filter(e => { const r = e.getBoundingClientRect(); return fabs.some(f => r.left < f.right && r.right > f.left && r.top < f.bottom && r.bottom > f.top); }).map(e => e.getAttribute('aria-label')); });
+  ok('map buttons do not cover the start or destination pin', pinHits.length === 0, pinHits.join(', '));
+  ok('route comparison never shows two cards for the same path', await page.evaluate(() => { const r = window.__pathway.state.routes; return r.length < 2 || !window.PathwayAccess.samePath(r[0], r[1]); }));
+  ok('before guidance: progress, GPS and guidance controls stay out of the way', await page.locator('#guide-start').isHidden() && await page.locator('#journey-progress').isHidden() && await page.locator('#latest-instruction').isVisible() && await page.locator('#cta-start').isVisible());
   await page.screenshot({path: path.join(OUT, 'mobile-390-route.png')});
 
   // GPS follow + progress + reroute
   await page.locator('#follow-gps').tap();
   await page.waitForFunction(() => !['NOT STARTED', 'WAITING FOR GPS'].includes(document.getElementById('journey-badge').textContent), null, {timeout: 15000});
+  ok('during guidance: progress and controls appear', await page.locator('#journey-progress').isVisible() && await page.locator('#guide-stop').isVisible());
   ok('GPS progress shown', true, await page.locator('#journey-badge').innerText() + ' / ' + await page.locator('#journey-distance').innerText());
   await ctx.setGeolocation({latitude: 1.3150, longitude: 103.8450, accuracy: 12});
   await page.waitForFunction(() => document.getElementById('journey-badge').textContent === 'POSSIBLY OFF ROUTE', null, {timeout: 15000}).catch(() => {});
@@ -97,8 +104,10 @@ async function pick(page, which, query, how = 'keyboard') {
   ok('multi-select needs: wheelchair preset sets step-free prefs', await page.locator('[data-pref=stepfree]').getAttribute('aria-pressed') === 'true' && await page.locator('[data-pref=lifts]').getAttribute('aria-pressed') === 'true');
   await page.locator('[data-access=lowvision]').click();
   ok('low-vision preset enlarges text', await page.evaluate(() => getComputedStyle(document.documentElement).fontSize) === '19px');
+  ok('quick needs visible; fine-tuning collapsed by default with a count of what is on', await page.locator('[data-access=wheelchair]').isVisible() && !(await page.locator('#prefs-more').evaluate(d => d.open)) && /route settings? on/.test(await page.locator('#prefs-count').innerText()), await page.locator('#prefs-more > summary').innerText());
+  await page.locator('#prefs-more > summary').click();
   ok('data-dependent prefs grouped and labelled as not applied', /Not available yet/.test(await page.locator('details[data-group=data] summary').innerText()) && /Not applied yet/.test(await page.locator('details[data-group=data] summary').innerText()) && await page.locator('[data-pref=shelter]').count() === 1);
-  ok('route-changing prefs visible; display/data groups collapsed by default', await page.locator('[data-pref=stepfree]').isVisible() && !(await page.locator('details[data-group=display]').evaluate(d => d.open)));
+  ok('route-changing prefs visible once opened; display/data groups still collapsed', await page.locator('[data-pref=stepfree]').isVisible() && !(await page.locator('details[data-group=display]').evaluate(d => d.open)));
   await page.locator('[data-access=lowvision]').click(); await page.locator('details[data-group=display] summary').click(); await page.locator('[data-pref=large]').click(); await page.locator('[data-pref=contrast]').click();
 
   // Save + saved page + plan again
@@ -162,6 +171,30 @@ async function pick(page, which, query, how = 'keyboard') {
     ok('A: no JavaScript errors', werr.length === 0, werr.join(' | '));
     await w.screenshot({path: path.join(OUT, 'scenario-a-wheelchair.png')});
     await wctx.close();
+  }
+
+  // ---------------- Destination first (the common case): Pathway says what's next; search comes before map controls in focus order
+  {
+    const fctx = await browser.newContext({...devices['iPhone 13'], permissions: ['geolocation'], geolocation: ORCHARD});
+    const f = await fctx.newPage(); await f.goto(URL_, {waitUntil: 'networkidle'});
+    const order = await f.evaluate(() => [...document.querySelectorAll('a[href],button,input,select,summary,canvas,[tabindex]')].filter(e => e.tabIndex >= 0 && !e.disabled && e.offsetParent !== null).map(e => e.id || e.className));
+    ok('focus order: From and To come before the map and its buttons', order.indexOf('start-search') > -1 && order.indexOf('start-search') < order.indexOf('locate') && order.indexOf('end-search') < order.findIndex(x => /maplibregl-canvas/.test(x) || x === 'locate'), order.slice(0, 8).join(' > '));
+    await pick(f, 'end', 'Paragon', 'touch');
+    await f.waitForFunction(() => /Next, choose where you’re starting from/.test(document.getElementById('address-status').textContent), null, {timeout: 5000}).catch(() => {});
+    ok('destination first: status says what to do next and focus moves to From', /Next, choose where you’re starting from/.test(await f.locator('#address-status').innerText()) && await f.evaluate(() => document.activeElement.id) === 'start-search');
+    ok('destination first: route panel offers "Use my current location"', await f.locator('#next-gps').isVisible());
+    await f.locator('#next-gps').tap();
+    await f.waitForSelector('.route-card', {timeout: 40000});
+    ok('destination first: current location becomes the start and routes load', (await f.locator('#start-search').inputValue()) === 'My location' && await f.locator('.route-card').count() >= 1);
+    const routes = await f.evaluate(() => window.__pathway.state.routes.map(r => ({label: r.label, same: !!r.sameAs})));
+    if (routes.length === 1 && routes[0].same) ok('same path: one card explains both profiles chose it and why times differ', /same path/.test(await f.locator('.route-card').first().innerText()) && /slower pace/.test(await f.locator('.route-card').first().innerText()));
+    else ok('different paths: both profiles shown for comparison', routes.length >= 1, JSON.stringify(routes));
+    await f.screenshot({path: path.join(OUT, 'destination-first.png')});
+    const g = await fctx.newPage(); await g.goto(URL_, {waitUntil: 'networkidle'});
+    await g.locator('#gps-start').tap();
+    await g.waitForFunction(() => /Start set to your location/.test(document.getElementById('address-status').textContent), null, {timeout: 10000}).catch(() => {});
+    ok('GPS start first: status says to choose a destination next and focus moves to To', /Next, choose a destination/.test(await g.locator('#address-status').innerText()) && await g.evaluate(() => document.activeElement.id) === 'end-search', await g.locator('#address-status').innerText());
+    await fctx.close();
   }
 
   // ---------------- Search reliability: primary fails → paused suggestions → explicit search uses the backup
@@ -343,6 +376,8 @@ async function pick(page, which, query, how = 'keyboard') {
     const c = await browser.newContext({viewport: {width: w, height: h}, hasTouch: true, isMobile: w < 600, bypassCSP: true});
     const p = await c.newPage(); await p.goto(URL_ + '?mode=audio', {waitUntil: 'networkidle'});
     await p.locator('#vision-details summary').click(); await p.locator('#voice-settings summary').click();
+    // Look at what was just opened (otherwise the next target can straddle the sticky tab bar at this scroll position).
+    await p.evaluate(() => document.getElementById('voice-settings').scrollIntoView({block: 'center'}));
     const m = await p.evaluate(() => [...document.querySelectorAll('button,input,select,summary')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && !e.closest('.visually-hidden,.skip-link') && getComputedStyle(e).visibility !== 'hidden' && (r.height < 24 || r.width < 24); }).map(e => e.id || e.tagName));
     ok('audio mode ' + w + 'px: targets ≥24px', m.length === 0, m.join(', '));
     await p.screenshot({path: path.join(OUT, 'audio-mode-' + w + '.png'), fullPage: false});
@@ -356,7 +391,7 @@ async function pick(page, which, query, how = 'keyboard') {
     const c = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true, bypassCSP: true});
     const p = await c.newPage(); await p.goto(URL_, {waitUntil: 'networkidle'});
     await p.locator('#sheet-handle').click(); await p.locator('#sheet-handle').click();
-    await p.locator('details[data-group=display] summary').click(); await p.locator('[data-pref=contrast]').click();
+    await p.locator('#prefs-more > summary').click(); await p.locator('details[data-group=display] summary').click(); await p.locator('[data-pref=contrast]').click();
     ok('high-contrast mode applies', await p.evaluate(() => document.documentElement.classList.contains('pw-contrast')));
     await p.screenshot({path: path.join(OUT, 'mobile-390-high-contrast.png')});
     await p.addScriptTag({content: axeSrc});

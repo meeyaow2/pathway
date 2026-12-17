@@ -21,7 +21,8 @@ Pathway is designed with a broad range of people in mind, including wheelchair u
 ## What can you explore?
 
 - **Singapore address-to-address planning.** Search for addresses, postal codes, buildings, and landmarks; choose a start and destination; or use your current GPS location.
-- **Compare walking options.** View a standard walking route alongside a wheelchair-profile route designed to avoid steps that are recorded in OpenStreetMap data. Both are computed, not independently verified.
+- **Compare walking options.** View a standard walking route alongside a wheelchair-profile route designed to avoid steps that are recorded in OpenStreetMap data. Both are computed, not independently verified. When both profiles choose the same path, Pathway shows one route and says so, instead of implying a choice that doesn't exist.
+- **One flow, shown as it becomes relevant.** Start with the destination and Pathway asks for a start next, offering your current location. Guidance controls appear when guidance starts, directions and fine-grained preferences are one tap away, and Audio mode keeps everything expanded.
 - **Journey Accessibility Summary.** Every route shows what map data records, from stairs and lifts to road crossings, roads without a footway, underground or indoor sections and unpaved surfaces. Each item carries a confidence label (*Official*, *Map data*, *Report* or *Unknown*), and a plain trade-off line compares the routes. Unknowns such as lift status, kerbs, slopes, covered linkways and seating are listed, never hidden. There's no made-up accessibility score.
 - **Choose an MRT exit.** Official LTA exit locations let you start or end at a specific exit. Which exits have lifts isn't in open data, and Pathway says so.
 - **Search that keeps working.** Official MRT stations are always searchable. Suggestions back off when the search service is busy, and an explicit search falls back to OpenStreetMap Nominatim.
@@ -54,6 +55,8 @@ Pathway uses purple as part of an identity centred on inclusion, dignity, and in
 
 Routes use community-contributed OpenStreetMap data and public routing services. Coverage may be incomplete or outdated. A *wheelchair-profile* route is **not proof** of a continuous step-free journey, a working lift, a suitable kerb or ramp, or a safe crossing. GPS is approximate and does not detect obstacles. Pathway should not be used as a person's only source of guidance for independent or safety-critical travel.
 
+Pathway was designed from personal observation, desk research and assumptions about access needs. **It hasn't been validated through research or usability testing with disabled people.** The assumptions that most need testing are listed in [docs/product-experience.md](docs/product-experience.md).
+
 This project is intended to demonstrate the opportunities—and responsibilities—of designing more inclusive digital experiences.
 
 ## Built with
@@ -75,6 +78,7 @@ The website source lives in [`public/`](public/), with design and research notes
 | [Visual assistance research](docs/visual-assistance.md) | Camera, OCR and AI options, privacy rules, and the experimental sign reader |
 | [Journey accessibility](docs/journey-accessibility.md) | Journey Accessibility Summary, confidence labels, station exits, search reliability, recovery, scenario testing |
 | [Deployment](docs/deployment.md) | GitHub Pages workflow, the artifact failure root cause, service-worker updates |
+| [Product experience audit](docs/product-experience.md) | Phase 4 audit, five priorities, before/after, scenarios, assumptions to test, data gaps |
 | [Future backend](docs/future-backend.md) | What a production-ready data and moderation architecture would require |
 
 ### Run locally
