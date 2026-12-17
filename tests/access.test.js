@@ -100,3 +100,14 @@ test('Photon failure pauses suggestions; explicit search uses Nominatim; everyth
   const s3 = await P.search('somerset mrt', {mode: 'submit'});
   assert.strictEqual(s3.status, 'degraded'); assert.ok(s3.results.some(r => r.name === 'Somerset MRT Station'));
 });
+
+test('samePath: identical geometry with different time estimates is one path; a detour is not', () => {
+  const line = [[1.3040, 103.8320], [1.3042, 103.8330], [1.3044, 103.8340], [1.3046, 103.8350]];
+  const a = {geometry: line, distance_m: 340, duration_s: 720}, b = {geometry: line.map(p => [p[0] + 0.00002, p[1]]), distance_m: 338, duration_s: 600};
+  assert.strictEqual(Access.samePath(a, b), true, 'a 2 m offset and different speed is the same path');
+  const detour = {geometry: [[1.3040, 103.8320], [1.3060, 103.8330], [1.3060, 103.8345], [1.3046, 103.8350]], distance_m: 560, duration_s: 800};
+  assert.strictEqual(Access.samePath(a, detour), false);
+  const similarLength = {geometry: [[1.3040, 103.8320], [1.3035, 103.8330], [1.3037, 103.8342], [1.3046, 103.8350]], distance_m: 350, duration_s: 700};
+  assert.strictEqual(Access.samePath(a, similarLength), false, 'similar length but a different street is not the same path');
+  assert.strictEqual(Access.samePath(a, null), false);
+});

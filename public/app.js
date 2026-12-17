@@ -231,17 +231,23 @@ function drawMarkers() {
 }
 function mapPadding() {
  const wide = matchMedia('(min-width: 900px)').matches, mid = matchMedia('(min-width: 600px)').matches;
- if (wide) return {top: 60, bottom: 60, left: 60, right: 80};
+ if (wide) return {top: 60, bottom: 60, left: 60, right: 100}; // clear of the map button column
  const top = ($('search-card').getBoundingClientRect().bottom || 160) + 20;
  const sheetTop = $('sheet').getBoundingClientRect().top || innerHeight * .5;
  if (mid) return {top: 40, bottom: 40, left: 460, right: 80};
- return {top: Math.min(top, innerHeight * .4), bottom: Math.max(40, innerHeight - sheetTop + 20), left: 30, right: 74};
+ // The map buttons sit in a row just above the sheet on phones: fit the route above them, not underneath.
+ const fabs = document.querySelector('.map-fabs'), fabTop = fabs && fabs.offsetParent ? fabs.getBoundingClientRect().top : sheetTop;
+ return {top: Math.min(top, innerHeight * .4), bottom: Math.max(40, innerHeight - Math.min(sheetTop, fabTop) + 16), left: 30, right: 30};
 }
 function fitView() {
  if (!map) return;
- const pts = state.routes[state.selected]?.geometry?.map(([lat, lng]) => [lng, lat]) || [state.start, state.end].filter(Boolean).map(p => [p.lng, p.lat]);
+ // Fit the route and both pins: a searched address can sit some way off the route's snapped end point.
+ const pins = [state.start, state.end].filter(Boolean).map(p => [p.lng, p.lat]);
+ const pts = (state.routes[state.selected]?.geometry?.map(([lat, lng]) => [lng, lat]) || []).concat(pins);
  if (!pts.length) return;
- if (pts.length === 1) return map.easeTo({center: pts[0], zoom: 16, duration: reducedMotion ? 0 : 500});
+ // One point: centre it in the area left clear by the panels and map buttons. A one-off offset, not easeTo's
+ // padding option, which would stay on the map and be added to every later fitBounds.
+ if (pts.length === 1) { const pd = mapPadding(); return map.easeTo({center: pts[0], zoom: 16, offset: [(pd.left - pd.right) / 2, (pd.top - pd.bottom) / 2], duration: reducedMotion ? 0 : 500}); }
  const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach(p => b.extend(p));
  try { map.fitBounds(b, {padding: mapPadding(), maxZoom: 17, duration: reducedMotion ? 0 : 600}); } catch { map.fitBounds(b, {padding: 30, maxZoom: 17}); }
 }
@@ -358,11 +364,12 @@ function selectPlace(which, r, {plan = true} = {}) {
  clearRoutes(); drawMarkers();
  if (p.station) P.loadExits().then(d => { const st = d.byName.get(p.station.toLowerCase()); if (st && p.base && p.exit) Object.assign(p.base, {lat: st.lat, lng: st.lng}); renderEntrances(); }).catch(() => {});
  else { detectStation(which); renderEntrances(); }
- $('address-status').textContent = (which === 'start' ? 'Start' : 'Destination') + ': ' + p.name + (p.address ? ', ' + p.address : '') + '.';
+ $('address-status').textContent = (which === 'start' ? 'Start' : 'Destination') + ': ' + p.name + (p.address ? ', ' + p.address : '') + '.' +
+  (!plan ? '' : which === 'end' && !state.start ? ' Next, choose where you’re starting from, or use your current location.' : which === 'start' && !state.end ? ' Next, choose a destination.' : '');
  voiceOnly($('address-status').textContent);
  updateSummary();
  if (state.start && state.end && plan) planRoutes();
- else { fitView(); if (!state.end) $('end-search').focus(); }
+ else { fitView(); if (plan) (state.end ? $('start-search') : $('end-search')).focus(); }
 }
 
 $('swap-address').addEventListener('click', () => {
@@ -448,7 +455,7 @@ async function planRoutes() {
  setSheet('half');
  try {
   const data = await P.compareRoutes(state.start, state.end, {preferLifts: !!state.prefs.lifts, exclude: state.exclude});
-  state.routes = data.routes; state.summaries = data.routes.map(() => ({loading: true})); state.userPicked = false; state.selected = recommendIndex(state.routes);
+  state.routes = mergeSamePath(data.routes); state.summaries = data.routes.map(() => ({loading: true})); state.userPicked = false; state.selected = recommendIndex(state.routes);
   app.classList.add('has-route');
   const r = state.routes[state.selected];
   const msg = plural(state.routes.length, 'route', 'routes') + ' found. Suggested: ' + r.label + ', ' + fmtTime(r.duration_s) + ', ' + fmtDist(r.distance_m) + '. Accessibility not verified.';
@@ -465,6 +472,15 @@ async function planRoutes() {
   if (state.routes.length && !state.routes[0].illustrative) loadSummaries();
  }
 }
+/* When the wheelchair and standard profiles choose the same path, show one route, not two "options" that only differ
+ * in the wheelchair profile's slower assumed pace (which made it look like a longer, different route). */
+function mergeSamePath(routes) {
+ if (routes.length !== 2 || !Access.samePath(routes[0], routes[1])) return routes;
+ const w = routes.find(r => r.profile === 'wheelchair') || routes[0], other = routes.find(r => r !== w);
+ return [{...w, label: 'Walking route', sameAs: {profile: other.profile, label: other.label, duration_s: other.duration_s},
+  note: 'The wheelchair and standard profiles chose the same path. The standard profile estimates about ' + fmtTime(other.duration_s) +
+   '; the wheelchair profile assumes a slower pace. Not verified as accessible.'}];
+}
 function illustrative() {
  const a = state.start, b = state.end, R = 6371000, rad = Math.PI / 180;
  const d = 2 * R * Math.asin(Math.sqrt(Math.sin((b.lat - a.lat) * rad / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lng - a.lng) * rad / 2) ** 2));
@@ -479,23 +495,29 @@ function renderRoutes() {
  const rec = state.routes.length > 1 ? recommendIndex(state.routes) : 0;
  const physical = routePrefsOn();
  if (!state.routes.length) {
-  box.innerHTML = state.planning ? box.innerHTML : '<p class="notice">' + (state.start || state.end ? 'Choose both a start and a destination.' : 'Search for a start and a destination above, or try a sample journey.') + '</p>';
-  $('route-source').textContent = 'Awaiting addresses';
+  box.innerHTML = state.planning ? box.innerHTML : state.end && !state.start
+   ? '<div class="notice next-step"><p><strong>Next: where are you starting from?</strong> Type a place in From, or use your current location.</p><button type="button" class="btn" id="next-gps"><svg class="icon" aria-hidden="true"><use href="#i-locate"/></svg>Use my current location</button></div>'
+   : '<p class="notice">' + (state.start ? '<strong>Next: choose a destination</strong> in the To field.' : 'Search for a start and a destination above, or try a sample journey.') + '</p>';
+  $('next-gps')?.addEventListener('click', () => $('gps-start').click());
+  app.classList.toggle('needs-start', !state.planning && !!state.end && !state.start);
+  $('route-source').textContent = state.end && !state.start ? 'Start needed' : state.start && !state.end ? 'Destination needed' : 'Awaiting addresses';
   renderDetails(); return;
  }
+ app.classList.remove('needs-start');
  const openDetails = new Set(qs('.access-details[open]', box).map(d => d.dataset.i));
  const first = state.routes[0];
  $('route-source').textContent = first.illustrative ? 'Offline illustration' : 'OpenStreetMap data';
- const legend = first.illustrative ? '' : '<details class="conf-legend"><summary>What the labels mean</summary><ul class="plain small">' +
+ const legend = first.illustrative ? '' : '<details class="conf-legend"><summary>About these routes and labels</summary><ul class="plain small">' +
   Object.entries(Access.CONFIDENCE).map(([k, v]) => '<li>' + confBadge(k) + ' ' + esc(v.long) + '</li>').join('') +
-  '<li>No overall accessibility score is given: there’s no validated way to combine these.</li></ul></details>';
+  '<li>No overall accessibility score is given: there’s no validated way to combine these.</li>' +
+  '<li><strong>Wheelchair-profile vs standard:</strong> the wheelchair profile avoids steps recorded in map data and assumes a slower pace, so its time is longer even on the same path. Neither profile knows kerb heights, slopes, ramps or whether lifts are working.</li></ul></details>';
  box.innerHTML = state.routes.map((r, i) => {
   const sm = state.summaries[i], ready = sm && !sm.loading;
   const tag = state.routes.length > 1 && i === rec ? '<span class="tag">' + (physical ? 'Best match' : 'Fastest') + '</span>' : '';
   const warn = (r.warnings || []).map(w => '<div class="warn">' + esc(w) + '</div>').join('');
   const chipsHtml = r.illustrative ? '' : !ready ? '<span class="achips"><span class="achip loading">Checking accessibility details…</span></span>' :
    '<span class="achips">' + sm.headline.map(it => { const t = Access.chip(it); return t ? '<span class="achip c-' + it.confidence + (it.flag ? ' flag' : '') + '">' + esc(t) + '</span>' : ''; }).join('') + '</span>';
-  const name = A.routeSummary(r, i) + (tag ? ' ' + (physical ? 'Best match for your needs.' : 'Fastest.') : '') + ' ' + (ready ? sm.headline.map(Access.chip).filter(Boolean).join(', ') + '.' : '') + ' ' + (r.warnings || []).join(' ') + (r.illustrative ? '' : ' Not verified as accessible.');
+  const name = A.routeSummary(r, i) + (r.sameAs ? ' The wheelchair and standard profiles chose the same path.' : '') + (tag ? ' ' + (physical ? 'Best match for your needs.' : 'Fastest.') : '') + ' ' + (ready ? sm.headline.map(Access.chip).filter(Boolean).join(', ') + '.' : '') + ' ' + (r.warnings || []).join(' ') + (r.illustrative ? '' : ' Not verified as accessible.');
   const other = state.routes.length > 1 ? (i === 0 ? 1 : 0) : -1;
   const trade = ready && other >= 0 && i === state.selected && state.summaries[other] && !state.summaries[other].loading ? Access.compare(sm, state.summaries[other], r, state.routes[other]) : '';
   const details = ready ? '<details class="access-details" data-i="' + i + '"' + (openDetails.has(String(i)) ? ' open' : '') + '><summary>Accessibility details</summary><ul class="access-list">' +
@@ -592,11 +614,12 @@ function renderDetails() {
  renderCta();
  const r = state.routes[state.selected];
  const simple = !!state.prefs.simple; $('steps').classList.toggle('simple', simple); $('needs').closest('.page').classList.toggle('simple', simple);
- if (!r) { $('details-title').textContent = 'Walking directions'; $('route-detail').textContent = 'Choose a start and destination to see step-by-step directions.'; $('steps').innerHTML = ''; return; }
+ if (!r) { $('details-title').textContent = 'Walking directions'; $('route-detail').textContent = 'Choose a start and destination to see step-by-step directions.'; $('steps').innerHTML = ''; $('steps-summary').textContent = 'Show steps'; return; }
  $('details-title').textContent = r.illustrative ? 'No directions available' : 'Directions: ' + r.label;
  $('route-detail').textContent = r.illustrative ? 'The dashed line only connects the two points. It is not a path you can follow.' :
   fmtTime(r.duration_s) + ' · ' + fmtDist(r.distance_m) + '. ' + r.evidence;
  const KIND = {stairs: 'Stairs', elevator: 'Lift', escalator: 'Escalator', crossing: 'Crossing'};
+ $('steps-summary').textContent = r.illustrative ? 'No steps' : 'Show all ' + plural(r.steps.length, 'step', 'steps');
  $('steps').innerHTML = r.steps.map((s, i) => '<li data-step="' + i + '"><span>' + esc(simple ? (s.short || s.instruction) : s.instruction) +
   (KIND[s.kind] ? '<span class="kind ' + s.kind + '">' + KIND[s.kind] + '</span>' : '') + '</span><span class="dist">' + (s.distance_m ? esc(fmtDist(s.distance_m)) : '') + '</span></li>').join('');
 }
@@ -624,6 +647,7 @@ function updateSummary() {
 function highlightStep(i) { qs('#steps li').forEach(li => li.classList.toggle('current', Number(li.dataset.step) === i)); }
 function updateJourney() {
  const badge = $('journey-badge'), t = guide.tracker;
+ app.classList.toggle('guiding', guide.active); // live guidance details (progress, controls, GPS) show only while guiding, or always in audio mode
  const set = (label, text, pct = 0, tone = '') => {
   badge.textContent = label; badge.className = 'flag ' + tone; $('journey-message').textContent = text;
   $('journey-progress').setAttribute('aria-valuenow', String(Math.round(pct))); $('journey-fill').style.width = pct + '%';
@@ -763,7 +787,7 @@ $('journey-recalculate').addEventListener('click', async () => {
  try {
   const data = await P.compareRoutes(here, state.end, {preferLifts: !!state.prefs.lifts});
   const profile = state.routes[state.selected]?.profile;
-  state.start = here; $('start-search').value = here.name; state.routes = data.routes;
+  state.start = here; $('start-search').value = here.name; state.routes = mergeSamePath(data.routes);
   state.selected = Math.max(0, state.routes.findIndex(r => r.profile === profile));
   drawMarkers(); refreshJourneyRoute(); renderRoutes(); drawRoutes();
   toast('Rerouted from your location. Accessibility is still unverified.', true);
@@ -774,7 +798,7 @@ $('journey-recalculate').addEventListener('click', async () => {
 
 /* ------------------------------------------------------------ audio mode + voice settings */
 function setAudioMode(on, {announce = true} = {}) {
- state.audioMode = on; save();
+ state.audioMode = on; save(); if (on) $('steps-more').open = true;
  app.classList.toggle('audio-mode', on); app.classList.remove('map-visible');
  $('audio-mode').setAttribute('aria-pressed', String(on));
  syncVoiceSettings();
@@ -877,6 +901,8 @@ function applyDisplay() {
  const missing = PREF_GROUPS.find(g => g.id === 'data').items.filter(([k]) => state.prefs[k]).map(([, l]) => l.toLowerCase());
  $('accessibility-note').textContent = (missing.length ? 'Not applied yet, because reliable Singapore data isn’t connected: ' + missing.join(', ') + '. ' : '') +
   'Preferences never make a route verified-safe.' + (state.prefs.vibrate && !navigator.vibrate ? ' Vibration isn’t supported in this browser.' : '');
+ const routeOn = PREF_GROUPS[0].items.filter(([k]) => state.prefs[k]).length, otherOn = PREF_GROUPS.slice(1).flatMap(g => g.items).filter(([k]) => state.prefs[k]).length;
+ $('prefs-count').textContent = '· ' + (routeOn + otherOn ? plural(routeOn, 'route setting', 'route settings') + ' on' + (otherOn ? ', ' + otherOn + ' other' : '') : 'none on');
  if (map) setTimeout(() => map.resize(), 50);
 }
 qs('[data-access]').forEach(b => b.addEventListener('click', () => {
@@ -998,7 +1024,7 @@ addEventListener('online', () => { connectivity(); toast('Back online.'); }); ad
 /* ------------------------------------------------------------ start */
 async function startup() {
  ['liberty', 'positron', 'onemap'].forEach(s => $('provider-' + s).setAttribute('aria-pressed', String(s === state.mapStyle)));
- if (state.audioMode || new URLSearchParams(location.search).get('mode') === 'audio') { state.audioMode = true; app.classList.add('audio-mode'); $('audio-mode').setAttribute('aria-pressed', 'true'); }
+ if (state.audioMode || new URLSearchParams(location.search).get('mode') === 'audio') { state.audioMode = true; app.classList.add('audio-mode'); $('audio-mode').setAttribute('aria-pressed', 'true'); $('steps-more').open = true; }
  connectivity(); renderPrefs(); syncVoiceSettings(); renderRoutes(); refreshJourneyRoute(); setSheet(state.audioMode ? 'full' : 'peek');
  // The planner is usable now; the map follows (skipped entirely in audio mode unless asked for).
  if (!state.audioMode) requestAnimationFrame(() => setTimeout(ensureMap, 0));

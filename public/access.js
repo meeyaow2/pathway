@@ -117,6 +117,19 @@ function compare(a, b, ra, rb) {
   return parts.length ? 'Compared with ' + rb.label.toLowerCase() + ': ' + parts.join(', ') + '.' : '';
 }
 
+// Do two computed routes follow the same path? Valhalla's wheelchair and standard profiles often agree; the
+// wheelchair profile then only differs in its slower assumed travel speed, so showing two "options" would imply a
+// choice that doesn't exist. Sampled both ways: every sampled point must lie within `tol` metres of the other line.
+function samePath(ra, rb, tol = 15) {
+  const a = ra && ra.geometry, b = rb && rb.geometry;
+  if (!a || !b || a.length < 2 || b.length < 2) return false;
+  if (Math.abs(ra.distance_m - rb.distance_m) > Math.max(20, 0.05 * Math.max(ra.distance_m, rb.distance_m))) return false;
+  const within = (from, to) => { const step = Math.max(1, Math.floor(from.length / 40));
+    for (let i = 0; i < from.length; i += step) if (distToRoute({lat: from[i][0], lng: from[i][1]}, to) > tol) return false;
+    return distToRoute({lat: from[from.length - 1][0], lng: from[from.length - 1][1]}, to) <= tol; };
+  return within(a, b) && within(b, a);
+}
+
 // Spoken summary: concise by default (headline + arrival + what is unknown); full on request.
 function spoken(summary, label, {full = false} = {}) {
   const pick = full ? summary.items : summary.items.filter(i => summary.headline.includes(i) || /exit|entrance|roadside|reports/.test(i.key));
@@ -126,7 +139,7 @@ function spoken(summary, label, {full = false} = {}) {
   return (label ? label + ': ' : '') + known.join('. ') + '. ' + (arrival ? arrival.text + '. ' : '') + 'Unknown: ' + unknown.join(', ') + '.';
 }
 
-const api = {summarise, chip, spoken, compare, CONFIDENCE, groups, distToRoute};
+const api = {summarise, chip, spoken, compare, samePath, CONFIDENCE, groups, distToRoute};
 root.PathwayAccess = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

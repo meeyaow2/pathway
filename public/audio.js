@@ -52,7 +52,7 @@ function routeSummary(r, i) {
 }
 function compareSummary(routes, selected, recommended) {
   if (!routes.length) return 'No routes found.';
-  const intro = routes.length === 1 ? 'One route found.' : routes.length + ' routes found.';
+  const intro = routes.length === 1 ? (routes[0].sameAs ? 'One route found: the wheelchair and standard profiles chose the same path.' : 'One route found.') : routes.length + ' routes found.';
   const list = routes.map((r, i) => routeSummary(r, i)).join(' ');
   const pick = routes.length > 1 ? ' Option ' + (selected + 1) + ' is selected' + (selected === recommended ? ' as the best match for your needs.' : '.') : '';
   return intro + ' ' + list + pick + ' Accessibility is not verified.';

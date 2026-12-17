@@ -412,8 +412,8 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 .conf.c-community{border-color:var(--color-brand);color:var(--color-text-brand)}
 .conf.c-report{border-color:var(--map-report);color:var(--warn-ink,var(--color-warning-text))}
 .conf.c-unknown{border-style:dashed}
-.access-details,.conf-legend,.recovery,.more-exits{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0 10px;background:var(--color-surface)}
-.access-details > summary,.conf-legend > summary,.recovery > summary,.more-exits > summary{min-height:40px;display:flex;align-items:center;font-weight:var(--weight-semibold);font-size:.8125rem;color:var(--color-text-brand);cursor:pointer}
+.access-details,.conf-legend,.recovery,.more-exits,.steps-more,.prefs-more{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0 10px;background:var(--color-surface)}
+.access-details > summary,.conf-legend > summary,.recovery > summary,.more-exits > summary,.steps-more > summary,.prefs-more > summary{min-height:40px;display:flex;align-items:center;font-weight:var(--weight-semibold);font-size:.8125rem;color:var(--color-text-brand);cursor:pointer}
 .recovery > summary{min-height:var(--tap);font-size:.875rem}
 .access-list{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:6px}
 .access-list li{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start;font-size:.8125rem;line-height:1.4}
@@ -432,3 +432,19 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 /* WCAG 2.2 2.4.11: sticky bars in audio mode must never cover a focused or scrolled-to control */
 .app.audio-mode{scroll-padding-bottom:76px}
 @media (min-width:900px){ .app.audio-mode{scroll-padding-top:76px;scroll-padding-bottom:16px} }
+
+/* ============================== 8. Phase 4: one flow, disclosed as it becomes relevant ============================== */
+/* Before guidance starts, the visual planner shows the route, the first instruction and recovery options only;
+   progress, GPS and the guidance controls appear once guidance is running. Audio mode always shows everything. */
+.app:not(.audio-mode):not(.guiding) .journey .live-only{display:none}
+/* Nothing to recover from or read step by step until there is a route. */
+.app:not(.audio-mode):not(.has-route) .details,.app:not(.audio-mode):not(.has-route) #recovery{display:none}
+.steps-more > summary,.prefs-more > summary{min-height:var(--tap);font-size:.875rem}
+.steps-more[open],.prefs-more[open]{padding-bottom:10px}
+.steps-more .steps{margin-top:0}
+.prefs-more > summary .muted{font-weight:var(--weight-regular,400);margin-left:4px}
+.prefs-more .pref-group:first-child h4{margin-top:4px}
+.next-step{display:grid;gap:8px;justify-items:start}
+.next-step p{margin:0}
+.next-step strong,.notice strong{color:var(--color-text)}
+.app.needs-start[data-sheet=peek]{--sheet-h:208px} /* room for the "Use my current location" next step */
