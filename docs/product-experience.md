@@ -153,6 +153,8 @@ Live check: GPS → Paragon (both profiles 596 m, no stairs or lifts, identical 
 
 ## Assumptions to test with people with lived experience
 
+Phase 5 folds these into the full [assumptions register](research/assumptions-register.md) (A15, A16 and others), with a plan for testing them.
+
 1. Destination-first is the common starting point, and offering the current location as the next step helps rather than surprises.
 2. One card with "both profiles chose this path" is clearer than two near-identical cards, and people understand what the wheelchair profile does and doesn't consider.
 3. Hiding guidance controls until guidance starts reduces confusion for sighted users without hiding anything people look for before starting.

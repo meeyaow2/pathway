@@ -33,4 +33,5 @@ In **Settings → Pages → Build and deployment → Source**, choose **GitHub A
 - `sw.js` is registered from `/pathway/` with `updateViaCache: 'none'`, so its scope is `/pathway/` and the browser always checks the network for a new `sw.js`.
 - Each deploy stamps a new build ID into `sw.js`. The new worker installs immediately and deletes the old app cache.
 - **HTML, JS and CSS are network-first**, so a visitor never gets new HTML with old JavaScript. Cached copies are used only offline, or when the network takes more than 4 s.
+- Those requests, and the install-time precache, use `cache: 'no-cache'`. GitHub Pages sends `max-age=600`, and before Phase 5 the browser's HTTP cache could hand the worker the previous deploy's files for up to 10 minutes after a release, filling the new build's cache with old files. `cache: 'no-cache'` revalidates with the ETag instead (a 304 when unchanged). `node tests/sw-upgrade.js` reproduces the old problem and checks the fix.
 - **Emergency off switch:** delete `public/sw.js` and deploy. Browsers unregister a worker whose script returns 404.
