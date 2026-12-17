@@ -10,8 +10,9 @@ const results = []; const ok = (n, p, i = '') => { results.push(p); console.log(
 (async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pathway-sw-')), pub = path.join(root, 'pathway');
   fs.cpSync(SITE, pub, {recursive: true});
-  const sw = fs.readFileSync(path.join(SITE, 'sw.js'), 'utf8'), access = fs.readFileSync(path.join(SITE, 'access.js'), 'utf8');
-  const deploy = (build, marker) => { fs.writeFileSync(path.join(pub, 'sw.js'), sw.replace('__BUILD__', build)); fs.writeFileSync(path.join(pub, 'access.js'), access + '\n/*' + marker + '*/\n'); };
+  const sw = fs.readFileSync(path.join(SITE, 'sw.js'), 'utf8'), access = fs.readFileSync(path.join(SITE, 'access.js'), 'utf8'), html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  const deploy = (build, marker) => { fs.writeFileSync(path.join(pub, 'sw.js'), sw.replace('__BUILD__', build)); fs.writeFileSync(path.join(pub, 'access.js'), access + '\n/*' + marker + '*/\n');
+    fs.writeFileSync(path.join(pub, 'index.html'), html.replace('</head>', '<meta name="deploy" content="' + marker + '"></head>')); };
   const types = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json'};
   const server = http.createServer((q, r) => { let f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (f.endsWith('/')) f += 'index.html';
     fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, {'content-type': types[path.extname(f)] || 'application/octet-stream', 'cache-control': 'max-age=600'}); r.end(b); }); });
@@ -30,9 +31,12 @@ const results = []; const ok = (n, p, i = '') => { results.push(p); console.log(
     await p.reload({waitUntil: 'networkidle'}); await p.waitForTimeout(1500); await p.reload({waitUntil: 'networkidle'}); await p.waitForTimeout(800);
     const st = await p.evaluate(async () => { const shell = (await caches.keys()).filter(k => k.startsWith('pathway-shell-'));
       const cached = await (await (await caches.open(shell[0])).match('access.js', {ignoreSearch: true})).text();
-      const served = await (await fetch('access.js')).text(); return {shell, cached: /DEPLOY-(\w+)/.exec(cached)[1], served: /DEPLOY-(\w+)/.exec(served)[1]}; });
+      const served = await (await fetch('access.js')).text(), page = document.querySelector('meta[name=deploy]').content;
+      const cachedPage = await (await (await caches.open(shell[0])).match('./')).text();
+      return {shell, cached: /DEPLOY-(\w+)/.exec(cached)[1], served: /DEPLOY-(\w+)/.exec(served)[1], page: page.slice(7), cachedPage: /DEPLOY-(\w+)/.exec(cachedPage)[1]}; });
     ok('only the new deploy’s app cache remains', st.shell.length === 1 && st.shell[0] === 'pathway-shell-build-two', st.shell.join(', '));
     ok('the new deploy’s files are served and cached, not the previous ones', st.served === 'TWO' && st.cached === 'TWO', JSON.stringify(st));
+    ok('the page itself (a navigation request) is the new deploy, live and in the cache', st.page === 'TWO' && st.cachedPage === 'TWO', JSON.stringify({page: st.page, cachedPage: st.cachedPage}));
     await ctx.setOffline(true); await p.reload({waitUntil: 'domcontentloaded'}).catch(() => {});
     const offline = await p.evaluate(async () => /DEPLOY-(\w+)/.exec(await (await fetch('access.js')).text())[1]).catch(e => 'error: ' + e.message);
     ok('offline, the cached copy is the new deploy', offline === 'TWO', offline);
