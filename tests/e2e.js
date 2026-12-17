@@ -215,17 +215,20 @@ async function pick(page, which, query, how = 'keyboard') {
     ok('phone: map attribution sits above the journey panel, so it is visible and its focus is not hidden', attr.onTop && attr.aboveSheet, JSON.stringify(attr));
     await s.screenshot({path: path.join(OUT, 'same-path-card.png')});
     await sctx.close();
-    // 1280×1024 at 400 % zoom = 320×256 CSS px: the overlay sheet used to cover From and To.
-    const zctx = await browser.newContext({viewport: {width: 320, height: 256}});
-    const z = await zctx.newPage(); await z.goto(URL_, {waitUntil: 'networkidle'});
-    const reach = () => z.evaluate(() => ['start-search', 'gps-start', 'end-search', 'swap-address'].filter(id => { const e = document.getElementById(id); e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(h === e || e.contains(h)); }));
-    const blocked = await reach();
-    await pick(z, 'start', 'Orchard MRT', 'keyboard'); await pick(z, 'end', 'Paragon', 'keyboard');
-    await z.waitForSelector('.route-card', {timeout: 40000});
-    const after = await reach(), hScroll = await z.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
-    ok('400 % zoom (320×256): From, To and location buttons are never covered; no sideways scrolling', !blocked.length && !after.length && !hScroll, JSON.stringify({blocked, after, hScroll}));
-    await z.screenshot({path: path.join(OUT, 'zoom-400.png')});
-    await zctx.close();
+    // 1280×1024 at 400 % zoom = 320×256 CSS px: the overlay sheet used to cover From and To. 1366×768 at 200 % ≈ 683×330
+    // and a short phone-width window (390×400) were still covered by the sheet at its smallest until the threshold was widened.
+    for (const [w, h] of [[320, 256], [683, 330], [390, 400]]) {
+      const zctx = await browser.newContext({viewport: {width: w, height: h}});
+      const z = await zctx.newPage(); await z.goto(URL_, {waitUntil: 'networkidle'});
+      const reach = () => z.evaluate(() => ['start-search', 'gps-start', 'end-search', 'swap-address'].filter(id => { const e = document.getElementById(id); e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(h === e || e.contains(h)); }));
+      const blocked = await reach();
+      await pick(z, 'start', 'Orchard MRT', 'keyboard'); await pick(z, 'end', 'Paragon', 'keyboard');
+      await z.waitForSelector('.route-card', {timeout: 40000});
+      const after = await reach(), hScroll = await z.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+      ok(`short window (${w}×${h}): From, To and location buttons are never covered; no sideways scrolling`, !blocked.length && !after.length && !hScroll, JSON.stringify({blocked, after, hScroll}));
+      if (w === 320) await z.screenshot({path: path.join(OUT, 'zoom-400.png')});
+      await zctx.close();
+    }
   }
 
   // ---------------- Search reliability: primary fails → paused suggestions → explicit search uses the backup

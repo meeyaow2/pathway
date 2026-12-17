@@ -232,7 +232,7 @@ function drawMarkers() {
 function mapPadding() {
  const wide = matchMedia('(min-width: 900px)').matches, mid = matchMedia('(min-width: 600px)').matches;
  if (wide) return {top: 60, bottom: 60, left: 60, right: 100}; // clear of the map button column
- if (matchMedia('(max-height: 320px)').matches) return {top: 30, bottom: 30, left: 30, right: 30}; // stacked layout: nothing overlays the map
+ if (matchMedia('(max-width: 599px) and (max-height: 440px), (min-width: 600px) and (max-height: 350px)').matches) return {top: 30, bottom: 30, left: 30, right: 30}; // stacked layout: nothing overlays the map
  const top = ($('search-card').getBoundingClientRect().bottom || 160) + 20;
  const sheetTop = $('sheet').getBoundingClientRect().top || innerHeight * .5;
  if (mid) return {top: 40, bottom: 40, left: 460, right: 80};

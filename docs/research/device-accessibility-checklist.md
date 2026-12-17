@@ -81,7 +81,7 @@ Use the same route each time so results are comparable: **Orchard MRT Station �
 | K2 | **NVDA + Firefox or Chrome** (Windows). | F1–F12; listen for duplicated announcements from live regions. |
 | K3 | **JAWS + Chrome** (if available). | As K2. |
 | K4 | **VoiceOver + Safari** (macOS). | As K2. |
-| K5 | **Browser zoom** at 200 % and 400 % (1280-wide window). | At 200 % the phone layout appears: same checks as I5. At 400 % the layout stacks into one scrolling column; no sideways scrolling, and From and To are never covered. |
+| K5 | **Browser zoom** at 200 % and 400 % (1280-wide window). | At 200 % the phone layout appears: same checks as I5. At 400 %, and at 200 % on shorter screens such as 1366×768, the layout stacks into one scrolling column; no sideways scrolling, and From and To are never covered. |
 | K6 | **High contrast:** Windows contrast themes (forced colours), and Pathway's own High contrast. | Selected route, focus ring, pins and confidence labels are still distinguishable. |
 | K7 | **Reduced motion** (OS setting). | As I9. |
 | K8 | **Text spacing** (a bookmarklet that applies WCAG 1.4.12 spacing). | No clipped or overlapping text. |

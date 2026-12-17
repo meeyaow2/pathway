@@ -454,10 +454,12 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 .next-step strong,.notice strong{color:var(--color-text)}
 .app.needs-start[data-sheet=peek]{--sheet-h:208px} /* room for the "Use my current location" next step */
 
-/* Very short screens below 900 px wide (a desktop browser zoomed to 300–400 %, the smallest phones in landscape):
-   the overlay sheet would cover From and To before anything is entered (WCAG 1.4.10 Reflow, 2.4.11 Focus Not Obscured).
-   Stack search, journey panel and map in one scrolling column instead, as audio mode does. */
-@media (max-width:899px) and (max-height:320px){
+/* Short screens below 900 px wide (a desktop browser zoomed to 200–400 %, split-screen windows, the smallest phones
+   in landscape): the overlay sheet, even at its smallest, would cover From and To (WCAG 1.4.10 Reflow, 2.4.11 Focus
+   Not Obscured). Stack search, journey panel and map in one scrolling column instead, as audio mode does.
+   Phone width: 440 px tall or less. 600–899 px wide (floating panel): 350 px tall or less, so landscape phones
+   360 px tall or more keep the map layout. */
+@media (max-width:599px) and (max-height:440px),(min-width:600px) and (max-width:899px) and (max-height:350px){
  .app:not(.audio-mode){display:block;overflow-y:auto;--tabbar-h:0px}
  .app:not(.audio-mode) .panel{display:flex;flex-direction:column;background:var(--color-surface)}
  .app:not(.audio-mode) .search-card,.app:not(.audio-mode) .sheet,.app:not(.audio-mode) .tabbar{position:static;width:auto;height:auto;box-shadow:none;border-radius:0}
