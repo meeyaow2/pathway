@@ -117,17 +117,58 @@ function compare(a, b, ra, rb) {
   return parts.length ? 'Compared with ' + rb.label.toLowerCase() + ': ' + parts.join(', ') + '.' : '';
 }
 
-// Do two computed routes follow the same path? Valhalla's wheelchair and standard profiles often agree; the
-// wheelchair profile then only differs in its slower assumed travel speed, so showing two "options" would imply a
-// choice that doesn't exist. Sampled both ways: every sampled point must lie within `tol` metres of the other line.
-function samePath(ra, rb, tol = 15) {
+// Do two computed routes follow the same path? Valhalla's wheelchair and standard profiles often agree, and the
+// wheelchair profile then differs only in its slower assumed pace. Showing two "options" would imply a choice that
+// doesn't exist. Merging two paths that really differ is worse: it could hide a stair section one of them avoids.
+// So this is deliberately conservative. Any doubt means "not the same", and both routes stay visible.
+//  - Same number of stairs, lifts, escalators and crossings in the directions.
+//  - Lengths within 1% (10 m minimum): the same OpenStreetMap ways give the same length.
+//  - Geometry: both lines are filled in every 2 m, so different point spacing compares fairly. Every one of those
+//    points must lie within `tol` metres of the other line, in both directions. When both profiles use the same ways,
+//    their coordinates match to well under a metre, so 3 m allows for rounding but not for a footway on the
+//    other side of the road or a parallel linkway, which can differ in kerbs, crossings and shelter.
+const SAME_PATH = {tol: 3, step: 2, lengthPct: 0.01, lengthMin: 10, counts: ['stairs', 'elevator', 'escalator', 'crossing']};
+function samePath(ra, rb, tol = SAME_PATH.tol) {
   const a = ra && ra.geometry, b = rb && rb.geometry;
   if (!a || !b || a.length < 2 || b.length < 2) return false;
-  if (Math.abs(ra.distance_m - rb.distance_m) > Math.max(20, 0.05 * Math.max(ra.distance_m, rb.distance_m))) return false;
-  const within = (from, to) => { const step = Math.max(1, Math.floor(from.length / 40));
-    for (let i = 0; i < from.length; i += step) if (distToRoute({lat: from[i][0], lng: from[i][1]}, to) > tol) return false;
-    return distToRoute({lat: from[from.length - 1][0], lng: from[from.length - 1][1]}, to) <= tol; };
-  return within(a, b) && within(b, a);
+  if (!(Number.isFinite(ra.distance_m) && Number.isFinite(rb.distance_m))) return false;
+  if (Math.abs(ra.distance_m - rb.distance_m) > Math.max(SAME_PATH.lengthMin, SAME_PATH.lengthPct * Math.max(ra.distance_m, rb.distance_m))) return false;
+  const ca = ra.counts || {}, cb = rb.counts || {};
+  if (SAME_PATH.counts.some(k => (ca[k] || 0) !== (cb[k] || 0))) return false;
+  // Local metres around the first point (accurate to centimetres over a city-scale route at Singapore's latitude).
+  const k = 111320, lat0 = a[0][0], lng0 = a[0][1], cos = Math.cos(lat0 * Math.PI / 180);
+  const xy = line => line.map(([lat, lng]) => [(lng - lng0) * k * cos, (lat - lat0) * k]);
+  const A = xy(a), B = xy(b);
+  return covers(A, B, tol) && covers(B, A, tol);
+}
+// Is every point along `from` (filled in every SAME_PATH.step metres) within `tol` of the line `to`?
+function covers(from, to, tol) {
+  const segs = [];
+  for (let i = 1; i < to.length; i++) { const [x1, y1] = to[i - 1], [x2, y2] = to[i];
+    segs.push([x1, y1, x2, y2, Math.min(x1, x2) - tol, Math.max(x1, x2) + tol, Math.min(y1, y2) - tol, Math.max(y1, y2) + tol]); }
+  let hint = 0; // routes run the same way, so the nearest segment is usually at or just after the previous one
+  const near = (px, py) => {
+    const test = j => { const [x1, y1, x2, y2, minx, maxx, miny, maxy] = segs[j];
+      if (px < minx || px > maxx || py < miny || py > maxy) return false;
+      const vx = x2 - x1, vy = y2 - y1, len2 = vx * vx + vy * vy;
+      const t = len2 ? Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / len2)) : 0;
+      return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy)) <= tol; };
+    for (let d = 0; d < segs.length; d++) { // search outwards from the hint; checks every segment before giving up
+      const f = hint + d, r = hint - d;
+      if (f < segs.length && test(f)) { hint = f; return true; }
+      if (d && r >= 0 && test(r)) { hint = r; return true; }
+    }
+    return false;
+  };
+  for (let i = 0; i < from.length; i++) {
+    const [x, y] = from[i];
+    if (!near(x, y)) return false;
+    if (i + 1 < from.length) {
+      const [nx, ny] = from[i + 1], n = Math.floor(Math.hypot(nx - x, ny - y) / SAME_PATH.step);
+      for (let s = 1; s <= n; s++) if (!near(x + (nx - x) * s / (n + 1), y + (ny - y) * s / (n + 1))) return false;
+    }
+  }
+  return true;
 }
 
 // Spoken summary: concise by default (headline + arrival + what is unknown); full on request.
@@ -139,7 +180,7 @@ function spoken(summary, label, {full = false} = {}) {
   return (label ? label + ': ' : '') + known.join('. ') + '. ' + (arrival ? arrival.text + '. ' : '') + 'Unknown: ' + unknown.join(', ') + '.';
 }
 
-const api = {summarise, chip, spoken, compare, samePath, CONFIDENCE, groups, distToRoute};
+const api = {summarise, chip, spoken, compare, samePath, SAME_PATH, CONFIDENCE, groups, distToRoute};
 root.PathwayAccess = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

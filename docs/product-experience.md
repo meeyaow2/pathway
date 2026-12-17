@@ -28,7 +28,7 @@ This phase was an audit of the live site (https://meeyaow2.github.io/pathway/, `
 - **Problem:** two cards, a "Best match" tag and a "3 min longer" trade-off for routes that follow the same path.
 - **Who it affects:** everyone comparing routes, most of all wheelchair users and people with limited mobility, who may think the wheelchair-profile route avoids something the other doesn't.
 - **Why it matters:** this is exactly the overclaiming the project tries to avoid. It implies a benefit that doesn't exist and adds a decision for no reason.
-- **Solution:** detect when the two paths match (every sampled point within 15 m of the other line, and lengths within 5%). If they match, show one *Walking route* card that says both profiles chose this path, gives the standard profile's time, and explains that the wheelchair profile assumes a slower pace. Explain the profile difference in the card's "About these routes and labels" panel.
+- **Solution:** detect when the two paths match, conservatively (see [How "same path" is decided](#how-same-path-is-decided)). If they match, show one *Walking route* card that says both profiles chose this path, gives the standard profile's time, and explains that the wheelchair profile assumes a slower pace. Explain the profile difference in the card's "About these routes and labels" panel.
 - **Complexity:** low (one pure function, unit-tested).
 - **Data dependencies:** none new; uses the Valhalla geometry already downloaded.
 - **Evaluation:** an automated check that two cards are never the same path; in research, whether people can say correctly what the wheelchair profile does and doesn't account for.
@@ -121,11 +121,37 @@ Map-complete times are dominated by OneMap tile downloads and vary by several hu
 
 These changes are layout and logic only (no new requests, no new dependencies), so a change within run-to-run noise is the expected result. The remaining cost on slow mobile connections is OneMap tile download time, which [performance.md](performance.md) covers.
 
+## How "same path" is decided
+
+The first version of the check sampled about 40 points per route with a 15 m tolerance. A review of the PR found that a short bypass, such as a ramp around a stair section, could fall between samples and be merged away. A tolerance that wide could also merge a footway on the other side of a narrow road. The check is now deliberately conservative: **any doubt means "not the same", and both routes stay visible.**
+
+| Rule | Why |
+|---|---|
+| Same number of stairs, lifts, escalators and crossings in the directions | A different count is a different journey, whatever the geometry says. |
+| Lengths within 1% (10 m minimum) | The same OpenStreetMap ways give the same length. |
+| Both lines filled in every 2 m, and every one of those points within 3 m of the other line, checked in both directions | When both profiles use the same ways, coordinates match to well under a metre. Different point spacing compares fairly, and no stretch goes unchecked. 3 m allows for rounding but not for a parallel footway or linkway, which can differ in kerbs, crossings and shelter. |
+
+The unit tests cover:
+- identical paths with different time estimates
+- 1 m vs 25 m point spacing, and spacings that never share a point
+- sub-metre offsets
+- a 16 m bypass slid along the whole route, with the same reported length so geometry alone must catch it
+- parallel paths 4, 8 and 15 m away
+- the same start and end with a different way between them
+- each count differing on identical geometry
+- missing data
+- a 10 km dense route compared in well under a second
+
+Every case is checked in both directions. Run against the old implementation, the new tests fail four times (short detour, parallel path, count difference, length).
+
+Live check: GPS → Paragon (both profiles 596 m, no stairs or lifts, identical path) is still one card. ION → Paragon currently returns a wheelchair route with a lift and a standard route with two stair sections at almost the same length (491 m and 494 m), and it is correctly shown as two cards.
+
 ## Known limitations
 
 - Pathway was designed from personal observation, desk research and assumptions about access needs. **It has not been validated through research or usability testing with disabled people.**
 - Not independently verified, not universally accessible and not safe as someone's only aid for independent navigation. The GPS, crossing, OCR and route-suitability warnings are unchanged.
-- The same-path check uses a 15 m tolerance. Two genuinely different paths on opposite sides of a narrow road could be treated as one; two routes that share most of a path but differ in one short stair section would stay separate if the detour is more than 15 m from the other line.
+- The same-path check can only compare what the routing service returns. If OpenStreetMap is missing a stair section or a kerb on both paths, both profiles will miss it too. One card means both profiles chose this path, not that the path is accessible.
+- In the map view, "Where am I?" and the GPS status line now appear only once guidance starts (always in Audio mode). Whether sighted users miss them before starting is untested.
 - Collapsing directions and preferences saves space but adds a tap. In Audio mode nothing is collapsed.
 - Automated accessibility checks (axe) passed, but they can't judge whether the flow makes sense to someone using a screen reader.
 
@@ -144,6 +170,9 @@ Lift status, which MRT exits have lifts, kerb heights, ramps, slopes, tactile pa
 ## Next phase (suggested)
 
 1. **Research before features:** 5–8 moderated sessions covering wheelchair users, blind and low-vision people (with their own VoiceOver or TalkBack set-up), older travellers and people with cognitive needs, built around the six scenarios above.
-2. Real-device screen-reader testing of the destination-first flow and the collapsed sections.
+2. Real-device testing (not possible in this environment):
+   - **iPhone and Android:** after tapping a destination, focus moves to From. Check whether the on-screen keyboard opens and covers "Use my current location". If it does, move focus only when the destination was chosen with a keyboard.
+   - **VoiceOver and TalkBack:** that the "Next, choose…" status is announced once, and that the collapsed "Show all steps" and "Fine-tune preferences" sections are announced as expandable.
+   - **Sighted users:** whether anyone looks for "Where am I?" or the GPS status before starting guidance.
 3. If research supports it, move the "Something changed?" options into a persistent guidance bar while guiding.
 4. Only then revisit data: the lift-maintenance proxy described in [future-backend.md](future-backend.md).

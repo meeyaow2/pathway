@@ -190,6 +190,10 @@ async function pick(page, which, query, how = 'keyboard') {
     if (routes.length === 1 && routes[0].same) ok('same path: one card explains both profiles chose it and why times differ', /same path/.test(await f.locator('.route-card').first().innerText()) && /slower pace/.test(await f.locator('.route-card').first().innerText()));
     else ok('different paths: both profiles shown for comparison', routes.length >= 1, JSON.stringify(routes));
     await f.screenshot({path: path.join(OUT, 'destination-first.png')});
+    const g = await fctx.newPage(); await g.goto(URL_, {waitUntil: 'networkidle'});
+    await g.locator('#gps-start').tap();
+    await g.waitForFunction(() => /Start set to your location/.test(document.getElementById('address-status').textContent), null, {timeout: 10000}).catch(() => {});
+    ok('GPS start first: status says to choose a destination next and focus moves to To', /Next, choose a destination/.test(await g.locator('#address-status').innerText()) && await g.evaluate(() => document.activeElement.id) === 'end-search', await g.locator('#address-status').innerText());
     await fctx.close();
   }
 

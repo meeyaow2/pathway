@@ -406,7 +406,7 @@ $('gps-start').addEventListener('click', async () => {
   if (!inSG(p)) { $('address-status').textContent = 'Your location appears to be outside Singapore, so it can’t be used as a start.'; return; }
   lastGPS = {lat: p.lat, lng: p.lng, accuracy: Math.round(pos.coords.accuracy || 0)};
   selectPlace('start', p);
-  $('address-status').textContent = 'Start set to your location (accuracy ±' + lastGPS.accuracy + ' m). GPS may not match an accessible entrance.';
+  $('address-status').textContent = 'Start set to your location (accuracy ±' + lastGPS.accuracy + ' m). GPS may not match an accessible entrance.' + (state.end ? '' : ' Next, choose a destination.');
  } catch (e) { $('address-status').textContent = gpsErrorText(e); }
  finally { $('gps-start').removeAttribute('aria-busy'); }
 });
