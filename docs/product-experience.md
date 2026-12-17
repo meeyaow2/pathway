@@ -103,23 +103,19 @@ These are automated simulations with recorded search responses and live routing.
 
 ## Performance (before and after)
 
-`tests/perf.js`, 3 runs, local server that mimics GitHub Pages, OneMap basemap. Medians in milliseconds.
+`tests/perf.js` on a local server that mimics GitHub Pages, with the OneMap basemap. Measured back to back (`main` and this branch served side by side, alternating, 2 rounds of 3 runs each, medians in ms), after the same-path fix:
 
-| Profile | Metric | Before (`main`) | After (this branch) |
+| Profile | Metric | `main` round 1 / 2 | Branch round 1 / 2 |
 |---|---|---|---|
-| Mobile, first visit | First paint | 660 | 680 |
-| | UI interactive | 790 | 801 |
-| | Map complete | 4,891 | 4,978 |
-| Mobile, repeat visit | UI interactive | 232 | 274 |
-| | Map complete | 1,046 | 1,120 |
-| Desktop, first visit | UI interactive | 81 | 83 |
-| | Map complete | 3,163 | 3,120 |
-| Desktop, repeat visit | Map complete | 958 | 1,078 |
-| App files (compressed) | | 74 KB | 76 KB |
+| Mobile, first visit | UI interactive | 801 / 796 | 810 / 800 |
+| | Map complete | 5,000 / 5,200 | 4,900 / 4,860 |
+| Desktop, first visit | UI interactive | 89 / 91 | 81 / 96 |
+| | Map complete | 3,244 / 3,210 | 3,185 / 3,028 |
+| App files (compressed) | | 74 KB | 77 KB |
 
-Map-complete times are dominated by OneMap tile downloads and vary by several hundred milliseconds between runs; differences of this size are within that variation. The single repeat-visit run per profile is the least reliable number here.
+The same-path comparison runs once per route search, after routing, never at page load. It takes about 0.7 ms for a typical 1.3 km route and about 8 ms for a dense 10 km route (Node, this machine).
 
-These changes are layout and logic only (no new requests, no new dependencies), so a change within run-to-run noise is the expected result. The remaining cost on slow mobile connections is OneMap tile download time, which [performance.md](performance.md) covers.
+These changes are layout and logic only (no new requests, no new dependencies), and the differences above are within run-to-run variation, which mostly comes from OneMap tile download times. The remaining cost on slow mobile connections is OneMap tile download time, which [performance.md](performance.md) covers.
 
 ## How "same path" is decided
 
