@@ -82,6 +82,22 @@ test('official MRT stations are found locally, closest name first, with exits', 
   assert.ok(ex.length >= 1);
 });
 
+test('station search matches whole words or word starts, not letters inside "Station"', async () => {
+  mockFetch([[/mrt-exits/, () => ok(EXITS)]]);
+  // "ion" is inside "Stat-ion": it used to match every station, so "ION Orchard" picked Orchard MRT Station first.
+  assert.deepStrictEqual((await P.searchLocal('ION Orchard')).map(r => r.name), []);
+  assert.deepStrictEqual((await P.searchLocal('ion')).map(r => r.name), []);
+  // Still found: as-you-type prefixes, multi-word names, names written as one word or two, LRT stations.
+  assert.strictEqual((await P.searchLocal('orch'))[0].name, 'Orchard MRT Station');
+  assert.strictEqual((await P.searchLocal('harbour front'))[0].name, 'Harbourfront MRT Station');
+  assert.strictEqual((await P.searchLocal('harbourfront mrt'))[0].name, 'Harbourfront MRT Station');
+  assert.strictEqual((await P.searchLocal('one north'))[0].name, 'One-North MRT Station');
+  assert.strictEqual((await P.searchLocal('dhoby'))[0].name, 'Dhoby Ghaut MRT Station');
+  assert.ok((await P.searchLocal('pioneer')).some(r => r.name === 'Pioneer MRT Station'));
+  assert.ok((await P.searchLocal('bukit panjang lrt')).some(r => /Bukit Panjang/.test(r.name)));
+  assert.strictEqual((await P.searchLocal('somerset exit b'))[0].name, 'Somerset MRT Station, Exit B');
+});
+
 test('Photon failure pauses suggestions; explicit search uses Nominatim; everything down still finds stations', async () => {
   global.sessionStorage = {getItem: () => null, setItem: () => {}};
   const calls = mockFetch([[/mrt-exits/, () => ok(EXITS)], [/photon/, () => ({ok: false, status: 429, json: async () => ({})})], [/nominatim/, () => ok(NOM)]]);

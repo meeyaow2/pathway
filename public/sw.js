@@ -1,6 +1,8 @@
 /* Pathway service worker — faster repeat visits on GitHub Pages without ever pinning people to an old version.
  *
  * - Pages and app files (HTML, JS, CSS): NETWORK FIRST, so a new deploy is used immediately and HTML/JS never mismatch.
+ *   These requests use cache: 'no-cache' (a cheap ETag check), because GitHub Pages sends max-age=600: without it the
+ *   browser's own HTTP cache could hand the worker the previous deploy's files for up to 10 minutes after a release.
  *   The cached copy is used only when the network fails or takes longer than 4 s (offline / very slow).
  * - Versioned vendor folders (vendor/<name>-<version>/): cache first — their contents never change.
  * - Map tiles, map fonts and sprites (OneMap / OpenFreeMap): cache first, capped at MAX_TILES entries;
@@ -21,7 +23,7 @@ const TILE_HOSTS = ['www.onemap.gov.sg', 'tiles.openfreemap.org'];
 
 self.addEventListener('install', event => {
   // Precache is best-effort: a failed request here must not block installation.
-  event.waitUntil(caches.open(SHELL).then(c => Promise.all(SHELL_FILES.map(f => c.add(f).catch(() => {})))).catch(() => {}).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(SHELL).then(c => Promise.all(SHELL_FILES.map(f => c.add(new Request(f, {cache: 'no-cache'})).catch(() => {})))).catch(() => {}).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('pathway-shell-') && k !== SHELL).map(k => caches.delete(k))))
@@ -33,7 +35,7 @@ const timeout = (ms) => new Promise((_, reject) => setTimeout(() => reject(new E
 async function networkFirst(request, key) {
   const cache = await caches.open(SHELL);
   try {
-    const res = await Promise.race([fetch(request), timeout(4000)]);
+    const res = await Promise.race([fetch(request, {cache: 'no-cache'}), timeout(4000)]);
     if (res.ok) cache.put(key || request, res.clone()).catch(() => {});
     return res;
   } catch (e) {

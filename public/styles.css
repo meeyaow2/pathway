@@ -78,6 +78,8 @@ button{cursor:pointer}
 #map{position:absolute;inset:0;background:var(--map-bg)}
 .map-fallback{display:grid;place-items:center;height:100%;padding:var(--space-6);text-align:center;color:var(--color-text-muted)}
 .panel{position:static}
+.app .maplibregl-ctrl-bottom-right,.app .maplibregl-ctrl-bottom-left{bottom:var(--tabbar-h)} /* above the tab bar (0 on wide screens) */
+.app.audio-mode .maplibregl-ctrl-bottom-right,.app.audio-mode .maplibregl-ctrl-bottom-left{bottom:0}
 
 /* Search card */
 .search-card{position:absolute;z-index:30;top:calc(env(safe-area-inset-top) + 8px);left:8px;right:8px;
@@ -197,7 +199,8 @@ button{cursor:pointer}
 .route-card .label::before{content:"";flex:none;width:22px;height:0;border-top:4px dashed var(--map-route-alt);border-radius:2px} /* matches the map line */
 .route-card[aria-pressed=true] .label::before{border-top-style:solid;border-top-color:var(--map-route)}
 .route-card .meta{display:flex;flex-wrap:wrap;gap:2px 10px;margin-top:2px;font-size:.8125rem;color:var(--color-text-muted)}
-.route-card .meta.note{display:none} /* the explanation is in the accessible name and the directions panel */
+.route-card .meta.note{display:none} /* profile notes repeat the label; the explanation is in the accessible name */
+.route-card.same .meta.note{display:flex;color:var(--color-text)} /* one card for two profiles: say so on screen too, not only to screen readers */
 .route-card .tag{display:inline-flex;align-items:center;gap:4px;margin-top:4px;font-size:.6875rem;font-weight:var(--weight-bold);color:var(--color-text-brand);background:var(--color-surface);border:1px solid var(--color-brand);border-radius:var(--radius-pill);padding:2px var(--space-2)}
 .route-card .tag::before{content:"★" / "";}
 .route-card .selected-mark{display:none;font-size:.6875rem;font-weight:var(--weight-bold);color:var(--color-text-brand)}
@@ -289,9 +292,10 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 /* ============================== 5. Breakpoints ============================== */
 /* Phones only: keep the map visible once a route exists */
 @media (max-width:599px){
- .map-fabs{flex-direction:row;gap:4px;bottom:calc(var(--tabbar-h) + var(--sheet-h) + 40px)}
- /* keep map attribution and scale visible above the sheet */
- .maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(var(--tabbar-h) + var(--sheet-h));transition:bottom var(--motion)}
+ .map-fabs{flex-direction:row;gap:4px;bottom:calc(var(--tabbar-h) + var(--sheet-h) + 64px)} /* clear of the attribution (up to 2 lines) */
+ /* keep map attribution and scale visible above the sheet. ".app" raises specificity above maplibre-gl.css, which is
+    loaded later (lazily) and otherwise resets these to bottom:0, hiding the attribution behind the sheet. */
+ .app .maplibregl-ctrl-bottom-right,.app .maplibregl-ctrl-bottom-left{bottom:calc(var(--tabbar-h) + var(--sheet-h));transition:bottom var(--motion)}
  .layer-menu{right:0;bottom:50px}
  .app.has-route .brand-row,.app.has-route .quick-picks{display:none}
  .app.has-route .status-line{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
@@ -308,6 +312,7 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
  .tabbar{left:var(--space-3);right:auto;width:380px;bottom:var(--space-3);border:1px solid var(--color-border);border-radius:16px;height:56px;padding:0;box-shadow:var(--shadow-2)}
  .app{--tabbar-h:68px}
  .map-fabs{bottom:56px}
+ .app .maplibregl-ctrl-bottom-right{bottom:0} /* the tab bar floats on the left here, so the map's bottom-right corner is free */
  .app[data-sheet=full] .map-fabs{visibility:visible}
  .modal-shell{align-items:center}
  .modal{width:min(520px,94vw);border-radius:var(--radius-xl)}
@@ -448,3 +453,22 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 .next-step p{margin:0}
 .next-step strong,.notice strong{color:var(--color-text)}
 .app.needs-start[data-sheet=peek]{--sheet-h:208px} /* room for the "Use my current location" next step */
+
+/* Short screens below 900 px wide (a desktop browser zoomed to 200–400 %, split-screen windows, the smallest phones
+   in landscape): the overlay sheet, even at its smallest, would cover From and To (WCAG 1.4.10 Reflow, 2.4.11 Focus
+   Not Obscured). Stack search, journey panel and map in one scrolling column instead, as audio mode does.
+   Phone width: 440 px tall or less. 600–899 px wide (floating panel): 350 px tall or less, so landscape phones
+   360 px tall or more keep the map layout. */
+@media (max-width:599px) and (max-height:440px),(min-width:600px) and (max-width:899px) and (max-height:350px){
+ .app:not(.audio-mode){display:block;overflow-y:auto;--tabbar-h:0px}
+ .app:not(.audio-mode) .panel{display:flex;flex-direction:column;background:var(--color-surface)}
+ .app:not(.audio-mode) .search-card,.app:not(.audio-mode) .sheet,.app:not(.audio-mode) .tabbar{position:static;width:auto;height:auto;box-shadow:none;border-radius:0}
+ .app:not(.audio-mode) .search-card{border-bottom:1px solid var(--color-border)}
+ .app:not(.audio-mode) .tabbar{order:-1;height:48px;border-top:0;border-bottom:1px solid var(--color-border)}
+ .app:not(.audio-mode) .sheet-handle{display:none}
+ .app:not(.audio-mode) .sheet-content{overflow:visible}
+ .app:not(.audio-mode) #map{position:relative;height:85vh;min-height:200px}
+ .app:not(.audio-mode) .map-fabs{position:static;flex-direction:row;justify-content:flex-end;padding:var(--space-2)}
+ .app:not(.audio-mode) .map-load-status{position:static;transform:none;margin:var(--space-2) auto}
+ .app:not(.audio-mode) .maplibregl-ctrl-bottom-right,.app:not(.audio-mode) .maplibregl-ctrl-bottom-left{bottom:0}
+}

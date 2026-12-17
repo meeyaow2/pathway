@@ -55,7 +55,7 @@ Pathway uses purple as part of an identity centred on inclusion, dignity, and in
 
 Routes use community-contributed OpenStreetMap data and public routing services. Coverage may be incomplete or outdated. A *wheelchair-profile* route is **not proof** of a continuous step-free journey, a working lift, a suitable kerb or ramp, or a safe crossing. GPS is approximate and does not detect obstacles. Pathway should not be used as a person's only source of guidance for independent or safety-critical travel.
 
-Pathway was designed from personal observation, desk research and assumptions about access needs. **It hasn't been validated through research or usability testing with disabled people.** The assumptions that most need testing are listed in [docs/product-experience.md](docs/product-experience.md).
+Pathway was designed from personal observation, desk research and assumptions about access needs. **It hasn't been validated through research or usability testing with disabled people.** The assumptions behind the design, and the plan for testing them with disabled people and on real devices, are in [docs/research](docs/research/README.md). No sessions have taken place yet.
 
 This project is intended to demonstrate the opportunities—and responsibilities—of designing more inclusive digital experiences.
 
@@ -79,6 +79,8 @@ The website source lives in [`public/`](public/), with design and research notes
 | [Journey accessibility](docs/journey-accessibility.md) | Journey Accessibility Summary, confidence labels, station exits, search reliability, recovery, scenario testing |
 | [Deployment](docs/deployment.md) | GitHub Pages workflow, the artifact failure root cause, service-worker updates |
 | [Product experience audit](docs/product-experience.md) | Phase 4 audit, five priorities, before/after, scenarios, assumptions to test, data gaps |
+| [Usability validation (Phase 5)](docs/research/README.md) | Assumptions register, research plan, participant materials, device and field checklists, Singapore data review, evidence audit |
+| [Process write-up](docs/process/pathway-process.md) | Internal notes on how the product thinking evolved, and its limits |
 | [Future backend](docs/future-backend.md) | What a production-ready data and moderation architecture would require |
 
 ### Run locally
@@ -103,6 +105,12 @@ End-to-end browser test, with a local site running. It needs Playwright. Routing
 
 ```bash
 node tests/e2e.js
+```
+
+Service-worker upgrade test (needs Playwright, no network): checks that a new deploy replaces the previous one even while the browser's 10-minute HTTP cache still holds the old files:
+
+```bash
+node tests/sw-upgrade.js
 ```
 
 Performance benchmark (simulated slow phone and network):

@@ -6,7 +6,7 @@ const SRC = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8
 const ORIGIN = 'https://meeyaow2.github.io', SCOPE = ORIGIN + '/pathway/';
 
 function harness({online = true, brokenCaches = false} = {}) {
-  const store = new Map(), listeners = {}, net = {calls: [], online, files: {}};
+  const store = new Map(), listeners = {}, net = {calls: [], modes: [], online, files: {}};
   const keyOf = r => typeof r === 'string' ? new URL(r, SCOPE).href : r.url;
   const strip = u => u.split('?')[0];
   class Res { constructor(body, ok = true) { this.body = body; this.ok = ok; } clone() { return new Res(this.body, this.ok); } }
@@ -15,15 +15,15 @@ function harness({online = true, brokenCaches = false} = {}) {
     const m = store.get(name);
     return {
       match: async (r, o = {}) => { const k = keyOf(r); return m.get(k) || (o.ignoreSearch ? [...m].find(([kk]) => strip(kk) === strip(k))?.[1] : undefined); },
-      put: async (r, res) => { m.set(keyOf(r), res); }, add: async r => { m.set(keyOf(r), await sandbox.fetch({url: keyOf(r)})); },
+      put: async (r, res) => { m.set(keyOf(r), res); }, add: async r => { m.set(keyOf(r), await sandbox.fetch(r)); },
       keys: async () => [...m.keys()].map(url => ({url})), delete: async r => m.delete(keyOf(r)),
     };
   };
   const sandbox = {
-    URL, setTimeout, clearTimeout, Promise, console,
+    URL, Request: class extends Request { constructor(u, o) { super(typeof u === 'string' ? new URL(u, SCOPE).href : u, o); } }, setTimeout, clearTimeout, Promise, console,
     location: new URL(SCOPE + 'sw.js'),
     caches: {open: async n => { if (brokenCaches) throw new Error('storage blocked'); return cacheApi(n); }, keys: async () => [...store.keys()], delete: async n => store.delete(n)},
-    fetch: async r => { net.calls.push(keyOf(r)); if (!net.online) throw new TypeError('offline'); return new Res(net.files[strip(keyOf(r))] || 'net:' + keyOf(r)); },
+    fetch: async (r, init = {}) => { net.calls.push(keyOf(r)); net.modes.push([keyOf(r), init.cache || r.cache || 'default']); if (!net.online) throw new TypeError('offline'); return new Res(net.files[strip(keyOf(r))] || 'net:' + keyOf(r)); },
     self: {addEventListener: (t, fn) => { listeners[t] = fn; }, skipWaiting: () => {}, clients: {claim: () => {}}},
   };
   sandbox.addEventListener = sandbox.self.addEventListener;
@@ -33,7 +33,7 @@ function harness({online = true, brokenCaches = false} = {}) {
     listeners.fetch({request: {url: new URL(url, SCOPE).href, mode, method}, respondWith: x => { p = x; }});
     return p ? await p : 'not-intercepted';
   };
-  return {store, net, dispatch, cache: cacheApi};
+  return {store, net, dispatch, cache: cacheApi, listeners};
 }
 
 test('a new deploy is served immediately: app files are network-first, never a stale mix', async () => {
@@ -80,4 +80,14 @@ test('a storage failure falls back to the network instead of breaking the site',
 test('the service worker script itself is never served from cache', async () => {
   const h = harness();
   assert.strictEqual(await h.dispatch('sw.js'), 'not-intercepted');
+});
+
+test('app files bypass the browser HTTP cache (GitHub Pages max-age=600), so a deploy is never served stale', async () => {
+  const h = harness();
+  let done; h.listeners.install({waitUntil: p => { done = p; }}); await done;
+  const pre = h.net.modes.filter(([u]) => u.startsWith(SCOPE));
+  assert.ok(pre.length >= 6 && pre.every(([, m]) => m === 'no-cache'), 'precache: ' + JSON.stringify(pre));
+  h.net.modes.length = 0;
+  await h.dispatch('app.js'); await h.dispatch(SCOPE, {mode: 'navigate'});
+  assert.deepStrictEqual(h.net.modes.map(([, m]) => m), ['no-cache', 'no-cache']);
 });

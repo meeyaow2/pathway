@@ -197,6 +197,40 @@ async function pick(page, which, query, how = 'keyboard') {
     await fctx.close();
   }
 
+  // ---------------- Phase 5 regressions: same-path card on screen, map attribution on phones, 400 % zoom
+  {
+    // Deterministic same path: send the standard profile's request with the wheelchair costing, so both profiles
+    // return the identical route (live data changes, so a real pair can't be relied on).
+    const sctx = await browser.newContext({...devices['iPhone 13']});
+    await sctx.route(/valhalla1\.openstreetmap\.de\/route\?/, async r => { const u = new URL(r.request().url()), body = JSON.parse(u.searchParams.get('json'));
+      body.costing_options = {pedestrian: {type: 'wheelchair'}}; u.searchParams.set('json', JSON.stringify(body)); await r.fulfill({response: await r.fetch({url: u.toString()})}); });
+    const s = await sctx.newPage(); await s.goto(URL_, {waitUntil: 'networkidle'});
+    await pick(s, 'start', 'Orchard MRT', 'keyboard'); await pick(s, 'end', 'Paragon', 'keyboard');
+    await s.waitForSelector('.route-card', {timeout: 40000}); await s.waitForTimeout(600);
+    const card = s.locator('.route-card').first(), visible = await card.innerText();
+    ok('same path: one card, and the screen says so (not only the screen-reader label)', await s.locator('.route-card').count() === 1 && /same path/.test(visible) && /slower pace/.test(visible) && /same path/.test(await card.getAttribute('aria-label')), visible.replace(/\s+/g, ' ').slice(0, 220));
+    await s.waitForSelector('.maplibregl-ctrl-attrib-button', {timeout: 30000});
+    const attr = await s.evaluate(() => { const b = document.querySelector('.maplibregl-ctrl-attrib-button'), r = b.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return {onTop: h === b || b.contains(h), aboveSheet: r.bottom <= document.getElementById('sheet').getBoundingClientRect().top + 1}; });
+    ok('phone: map attribution sits above the journey panel, so it is visible and its focus is not hidden', attr.onTop && attr.aboveSheet, JSON.stringify(attr));
+    await s.screenshot({path: path.join(OUT, 'same-path-card.png')});
+    await sctx.close();
+    // 1280×1024 at 400 % zoom = 320×256 CSS px: the overlay sheet used to cover From and To. 1366×768 at 200 % ≈ 683×330
+    // and a short phone-width window (390×400) were still covered by the sheet at its smallest until the threshold was widened.
+    for (const [w, h] of [[320, 256], [683, 330], [390, 400]]) {
+      const zctx = await browser.newContext({viewport: {width: w, height: h}});
+      const z = await zctx.newPage(); await z.goto(URL_, {waitUntil: 'networkidle'});
+      const reach = () => z.evaluate(() => ['start-search', 'gps-start', 'end-search', 'swap-address'].filter(id => { const e = document.getElementById(id); e.scrollIntoView({block: 'center'}); const r = e.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !(h === e || e.contains(h)); }));
+      const blocked = await reach();
+      await pick(z, 'start', 'Orchard MRT', 'keyboard'); await pick(z, 'end', 'Paragon', 'keyboard');
+      await z.waitForSelector('.route-card', {timeout: 40000});
+      const after = await reach(), hScroll = await z.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+      ok(`short window (${w}×${h}): From, To and location buttons are never covered; no sideways scrolling`, !blocked.length && !after.length && !hScroll, JSON.stringify({blocked, after, hScroll}));
+      if (w === 320) await z.screenshot({path: path.join(OUT, 'zoom-400.png')});
+      await zctx.close();
+    }
+  }
+
   // ---------------- Search reliability: primary fails → paused suggestions → explicit search uses the backup
   {
     const sctx = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true});

@@ -232,6 +232,7 @@ function drawMarkers() {
 function mapPadding() {
  const wide = matchMedia('(min-width: 900px)').matches, mid = matchMedia('(min-width: 600px)').matches;
  if (wide) return {top: 60, bottom: 60, left: 60, right: 100}; // clear of the map button column
+ if (matchMedia('(max-width: 599px) and (max-height: 440px), (min-width: 600px) and (max-height: 350px)').matches) return {top: 30, bottom: 30, left: 30, right: 30}; // stacked layout: nothing overlays the map
  const top = ($('search-card').getBoundingClientRect().bottom || 160) + 20;
  const sheetTop = $('sheet').getBoundingClientRect().top || innerHeight * .5;
  if (mid) return {top: 40, bottom: 40, left: 460, right: 80};
@@ -523,7 +524,7 @@ function renderRoutes() {
   const details = ready ? '<details class="access-details" data-i="' + i + '"' + (openDetails.has(String(i)) ? ' open' : '') + '><summary>Accessibility details</summary><ul class="access-list">' +
    sm.items.map(it => '<li>' + confBadge(it.confidence) + '<span><strong>' + esc(it.label) + '.</strong> ' + esc(it.text) + '.</span></li>').join('') +
    '</ul><p class="source small muted">' + esc(sm.source) + '.</p><button type="button" class="btn read-access" data-i="' + i + '"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Read details aloud</button></details>' : '';
-  return '<div class="route-item"><button type="button" class="route-card" data-route="' + i + '" aria-pressed="' + (i === state.selected) + '" aria-label="' + esc(name) + '">' +
+  return '<div class="route-item"><button type="button" class="route-card' + (r.sameAs ? ' same' : '') + '" data-route="' + i + '" aria-pressed="' + (i === state.selected) + '" aria-label="' + esc(name) + '">' +
    '<span class="top"><span class="label">' + esc(r.label) + '<span class="selected-mark" aria-hidden="true">✓ Selected</span></span><span class="time">' + (r.illustrative ? '—' : esc(fmtTime(r.duration_s))) + '</span></span>' +
    '<span class="meta"><span>' + esc(r.illustrative ? 'Straight line ' + fmtDist(r.distance_m) : fmtDist(r.distance_m)) + '</span>' + (tag ? tag : '') + '</span>' + chipsHtml +
    (r.illustrative ? '' : '<span class="meta note"><span>' + esc(r.note) + '</span></span>') + warn + '</button>' +

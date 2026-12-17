@@ -120,7 +120,10 @@ async function searchLocal(query) {
  let data; try { data = await loadExits(); } catch { return []; }
  const words = tokens(q), exitWanted = /\bexit\s*([a-z]?\d+[a-z]?|[a-z])\b/i.exec(q);
  if (!words.length) return [];
- const hits = data.stations.filter(s => words.filter(w => !exitWanted || w !== exitWanted[1].toLowerCase()).every(w => s.name.toLowerCase().includes(w)))
+ // Each typed word must start a word of the station name ("orch" → Orchard), or, from 4 letters, appear inside the name
+ // written as one word ("front" → Harbourfront). Plain substring matching let "ion" match "Stat-ion", so every station matched.
+ const wordHit = (w, s) => { const nw = tokens(s.name); return nw.some(t => t.startsWith(w)) || (w.length >= 4 && nw.join('').includes(w)); };
+ const hits = data.stations.filter(s => words.filter(w => !exitWanted || w !== exitWanted[1].toLowerCase()).every(w => wordHit(w, s)))
   .sort((a, b) => a.name.length - b.name.length).slice(0, 3); // closest (shortest) name first: "Orchard MRT" before "Orchard Boulevard MRT"
  const out = [];
  for (const s of hits) {

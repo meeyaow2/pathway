@@ -1,0 +1,93 @@
+# Real-device accessibility checklist
+
+A repeatable procedure for testing the **main journey flow** with real devices and assistive technologies (AT).
+Run it before participant sessions, after any change to search, the route list, the sheet or Audio mode, and at
+least once per release.
+
+**Status (17 December 2026): not yet carried out. No real-device or screen-reader testing has been completed.**
+What *has* been done is automated, in a desktop Chromium browser: axe WCAG 2.2 AA at five widths, in Audio mode and in
+high contrast; keyboard focus order and focus traps; 320 px reflow with larger text; 400 % zoom (320×256); text
+spacing; reduced motion; forced colours. Those results are in [phase-5-evidence.md](phase-5-evidence.md). They don't
+replace this checklist.
+
+## How to record results
+
+Make a copy of this file per test run, named for example `device-runs/2027-01-10-iphone13-voiceover.md`. Fill in the
+header, then mark each check **Pass**, **Fail**, **Partial** or **Not tested**, with a note. Fail and Partial need what
+happened, what was expected, and the AT output if relevant. Never mark something Pass that you didn't do.
+
+| | |
+|---|---|
+| Date, tester | |
+| Device, OS version | |
+| Browser and version | |
+| AT and settings | (e.g. VoiceOver, speech rate 60 %, Larger Text at the 3rd largest step) |
+| Pathway build | (the build ID in `sw.js` on the live site, or the commit) |
+| Network | (Wi-Fi / 4G / 5G) |
+
+## The main flow (run it on every platform below)
+
+Use the same route each time so results are comparable: **Orchard MRT Station → Paragon** (two different options on
+17 Dec 2026). Check it still gives two options first.
+
+| # | Step | What "Pass" means |
+|---|---|---|
+| F1 | Open https://meeyaow2.github.io/pathway/ | Page title and purpose are announced or visible; the skip links work. |
+| F2 | Enter the start: type "Orchard MRT" and choose the station | Suggestions are announced (count or first item); one can be chosen with the platform's normal gestures or keys; the chosen place is confirmed. |
+| F3 | Enter the destination: "Paragon" | As F2; after choosing, focus lands somewhere sensible and the user knows routes are loading. |
+| F4 | Hear or read the route options | Both cards are reachable; each card's name includes the time, distance, profile and "Not verified as accessible"; the selected state is announced. |
+| F5 | Open Accessibility details for each route | The disclosure state is announced; confidence labels are read as text, not only as colour or icon. |
+| F6 | Choose a station exit | The exit list is reachable; the "step-free access isn't in open data" caveat is encountered before or with the exits; choosing one replans. |
+| F7 | Open and close "Fine-tune preferences" | Expanded and collapsed states announced; the count is read; toggles report on or off. |
+| F8 | Start guidance, then Stop | Start and stop are announced once (not twice); the progress area is understandable; Stop is easy to find. |
+| F9 | Audio mode: switch on, plan the same trip, use Repeat and "Where am I?" | The map isn't required at any point; updates come either from Pathway's voice or from the screen reader, never both. |
+| F10 | Recovery: open "Something changed?" and try "Avoid" on a point | Options are reachable and their effects are announced. |
+| F11 | Error: search for "zzzz" and then for a place outside Singapore | Errors are announced and say what to do next. |
+| F12 | Report a barrier (demo) | The dialog traps focus, returns focus on close, and validation errors are announced. |
+
+## iPhone
+
+| # | Check | Notes |
+|---|---|---|
+| I1 | **Safari + VoiceOver:** run F1–F12 with swipe navigation only. | Note the rotor headings and landmarks; whether the search combobox suggestions can be reached by swiping; whether the bottom sheet's content is reachable without dragging. |
+| I2 | **VoiceOver + Audio mode:** run F9 with VoiceOver on. | Set Pathway's spoken updates to go through the screen reader, and check nothing is spoken twice. |
+| I3 | **Dynamic Type:** set Larger Text to a large step and run F1–F5. | Pathway doesn't currently opt into iOS Dynamic Type (it doesn't use the system font keywords), so the system text size alone isn't expected to enlarge it. Record whether that is a problem for the tester. Then retry with Safari's page zoom (the "Aa" menu, 150–200 %) and with Pathway's own "Larger text". |
+| I4 | **On-screen keyboard:** run F2–F3 in the default portrait view. | Check the keyboard doesn't cover the suggestions or the focused field. After a destination-first start, check "Use my current location" is still reachable. |
+| I5 | **Rotation:** rotate to landscape after routes load, and back. | Nothing is lost; the sheet is still usable. Note: in landscape the panel opens half-way and covers the To field until it's dragged down; check this is understandable. |
+| I6 | **Touch targets:** use the map buttons, sheet handle, route cards and attribution "i" with one finger. | No mis-taps; every target at least 24×24 CSS px (most are 44). |
+| I7 | **Focus behaviour:** with a Bluetooth keyboard if available, Tab through the flow. | Focus is always visible and never hidden behind the sheet or tab bar. |
+| I8 | **Zoom (Settings > Accessibility > Zoom)** at 200 %. | The page can be panned and read; the sheet and search card aren't trapped off-screen. |
+| I9 | **Reduce Motion** on. | No animated map movements or sheet transitions. |
+| I10 | **Vibration:** not supported by Safari on iPhone. | Check Pathway doesn't promise vibration on iPhone. |
+
+## Android
+
+| # | Check | Notes |
+|---|---|---|
+| D1 | **Chrome + TalkBack:** run F1–F12 with swipe navigation only. | Note how suggestion lists and the "Selected" state are announced, and whether the sheet handle is announced as a button with its expanded state. |
+| D2 | **TalkBack + Audio mode:** run F9. | As I2. |
+| D3 | **Font size and Display size** at the largest settings (and Chrome's text scaling). | Text enlarges; nothing overlaps or is cut off; the sheet's peek height still shows its first control. |
+| D4 | **Vibration:** turn on vibration in Pathway's preferences and start guidance. | Vibration happens with guidance events; check it can be turned off, and that nothing is conveyed only by vibration. |
+| D5 | **Keyboard behaviour:** Gboard and one other keyboard. | The Enter key chooses the highlighted suggestion; the keyboard doesn't hide the field or the next step. |
+| D6 | **Focus management:** after choosing a place, starting guidance and closing a dialog. | TalkBack focus moves somewhere sensible and isn't lost to the top of the page. |
+| D7 | **Rotation** as I5, and **touch targets** as I6. | |
+| D8 | **Remove animations** (Settings > Accessibility) on. | As I9. |
+
+## Desktop
+
+| # | Check | Notes |
+|---|---|---|
+| K1 | **Keyboard only** (Chrome or Firefox, then Safari with "Press Tab to highlight each item" turned on): F1–F12. | No traps; logical order (search before map); visible focus throughout; Escape closes suggestions and dialogs. |
+| K2 | **NVDA + Firefox or Chrome** (Windows). | F1–F12; listen for duplicated announcements from live regions. |
+| K3 | **JAWS + Chrome** (if available). | As K2. |
+| K4 | **VoiceOver + Safari** (macOS). | As K2. |
+| K5 | **Browser zoom** at 200 % and 400 % (1280-wide window). | At 200 % the phone layout appears: same checks as I5. At 400 %, and at 200 % on shorter screens such as 1366×768, the layout stacks into one scrolling column; no sideways scrolling, and From and To are never covered. |
+| K6 | **High contrast:** Windows contrast themes (forced colours), and Pathway's own High contrast. | Selected route, focus ring, pins and confidence labels are still distinguishable. |
+| K7 | **Reduced motion** (OS setting). | As I9. |
+| K8 | **Text spacing** (a bookmarklet that applies WCAG 1.4.12 spacing). | No clipped or overlapping text. |
+
+## After each run
+
+- File each Fail or Partial as an issue with the device, AT, steps and output.
+- Fix a Fail in F1–F5 or F9 before running participant sessions with that AT.
+- Re-run the failed checks after the fix, and record the new result in a new run file. Don't edit the old one.
