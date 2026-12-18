@@ -36,6 +36,8 @@
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
   <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 22s7-6.4 7-12a7 7 0 0 0-14 0c0 5.6 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></symbol>
   <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-4 16-4-6.5z"/><path d="m12 13.5 8-9.5"/></symbol>
   <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 22V4s1.5-1 5-1 5 2 8 2 3-.5 3-.5v11s-1 .5-3 .5-5-2-8-2-5 1-5 1"/></symbol>
  </defs>
 </svg>
@@ -195,6 +197,22 @@
 
     </section>
 
+    <section id="ask" class="page hidden" aria-labelledby="ask-heading">
+     <div class="row-between"><h2 class="h2" id="ask-heading">Ask Pathway <span class="flag">EXPERIMENTAL</span></h2><button type="button" class="btn" id="ask-restart" hidden>New conversation</button></div>
+     <p class="small muted" id="ask-intro">Type your journey and what you need, and Ask Pathway sets up the planner and explains the routes. It follows fixed rules and uses only Pathway’s route data. It isn’t an AI chatbot, and it can’t check whether a place is accessible.</p>
+     <ol class="chat-log" id="ask-log" aria-labelledby="ask-heading"></ol>
+     <p id="ask-status" class="small muted ask-status" role="status"></p>
+     <div class="ask-suggest" id="ask-suggest" role="group" aria-label="Suggested questions"></div>
+     <form id="ask-form" class="ask-composer" novalidate>
+      <label for="ask-input" class="field-label">Your message</label>
+      <div class="ask-row">
+       <input id="ask-input" type="text" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" maxlength="200" placeholder="e.g. Orchard MRT to Paragon" aria-describedby="ask-hint">
+       <button type="submit" class="btn primary ask-send" id="ask-send"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg>Send</button>
+      </div>
+      <p class="visually-hidden" id="ask-hint">For example: Orchard MRT to Paragon, I can’t walk far. Or ask: Which route is better? Replies appear in the conversation above.</p>
+     </form>
+    </section>
+
     <section id="reports" class="page hidden" aria-labelledby="reports-heading">
      <div class="row-between"><h2 class="h2" id="reports-heading" tabindex="-1">Barrier reports <span class="flag">DEMO</span></h2><button type="button" class="btn primary" id="new-report">Try a report</button></div>
      <p class="callout small" id="storage-note"><strong>Local demonstration.</strong> Reports you add are saved only in this browser on this device. They aren’t sent to anyone, aren’t shared with other users and never change routes.</p>
@@ -216,6 +234,7 @@
       <li><strong>Wheelchair-profile route:</strong> computed by the free Valhalla router to avoid steps recorded in OpenStreetMap. It's a <em>computed</em> route, not a <em>verified</em> accessible one: map data can be missing or out of date.</li>
       <li><strong>Not yet available:</strong> live lift status, kerb heights, slope gradients, ramps, shelter, tactile paving, rest seating and crossing safety. Pathway shows these as <em>unknown</em>, never as safe.</li>
       <li><strong>Barrier reports</strong> are a local demonstration. They stay in your browser and aren't shared.</li>
+      <li><strong>Ask Pathway</strong> (experimental) follows a fixed set of rules. It isn't an AI model and sends nothing to an AI service. Your messages aren't saved: they're cleared when you reload or close the page. Place names you type are looked up with the same search service as the search fields.</li>
       <li><strong>Privacy:</strong> there's no Pathway server. Searches and route requests go directly from your browser to Photon and Valhalla. Your GPS position is used only on your device.</li>
      </ul>
      <h3 class="h3">Sources</h3>
@@ -227,6 +246,7 @@
 
   <nav class="tabbar" aria-label="Main">
    <button type="button" data-page="planner" aria-current="page"><svg class="icon"><use href="#i-route"/></svg><span>Plan</span></button>
+   <button type="button" data-page="ask"><svg class="icon"><use href="#i-chat"/></svg><span>Ask</span></button>
    <button type="button" data-page="reports"><svg class="icon"><use href="#i-flag"/></svg><span>Reports</span></button>
    <button type="button" data-page="saved"><svg class="icon"><use href="#i-heart"/></svg><span>Saved</span></button>
    <button type="button" data-page="about"><svg class="icon"><use href="#i-info"/></svg><span>About</span></button>

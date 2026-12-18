@@ -37,6 +37,7 @@ Pathway is designed with a broad range of people in mind, including wheelchair u
   Updates come either from Pathway's own voice or through your screen reader, never both at once. Crossings, stairs and lifts are described with their uncertainty. Pathway never says it's safe to cross.
 - **Try GPS journey guidance.** Approximate progress, the current step, off-route warnings, rerouting, and optional vibration cues on Android.
 - **Experimental: read a sign.** Take a photo of printed text, such as an exit sign or building name, and Pathway reads it **on your device**. Photos are never uploaded or saved, and the result is presented as a possibly-wrong interpretation. It doesn't detect obstacles, vehicles or crossings.
+- **Experimental: Ask Pathway.** Type your journey and needs in one message, such as *“Orchard MRT to Paragon, I can’t walk far”*, or ask *“Which route is better?”*, *“Is it step-free?”* or *“I can’t take this staircase”*. Ask Pathway fills in the planner, shows the same route cards, and says what each setting really changes and what the data can’t tell. It follows a fixed set of rules and **isn’t an AI model**. It only words what the route data already says, asks when a request is unclear, says when it can’t help and why, and asks before replacing a route. The search fields, map and Audio Mode work as before.
 - **Explore community reporting.** Create a test barrier report in your browser to see how community observations might support better accessibility information in the future. These demo reports are not shared or verified.
 
 ## Accessibility is more than one feature
@@ -80,6 +81,9 @@ The website source lives in [`public/`](public/), with design and research notes
 | [Deployment](docs/deployment.md) | GitHub Pages workflow, the artifact failure root cause, service-worker updates |
 | [Product experience audit](docs/product-experience.md) | Phase 4 audit, five priorities, before/after, scenarios, assumptions to test, data gaps |
 | [Usability validation (Phase 5)](docs/research/README.md) | Assumptions register, research plan, participant materials, device and field checklists, Singapore data review, evidence audit |
+| [Ask Pathway](docs/ask-pathway.md) | The experimental rule-based conversation: what it understands, limits, accessibility design, testing |
+| [Phase 6 feasibility](docs/research/phase-6-feasibility.md) | Audit, OpenAI API feasibility, costs and security, future AI architecture, voice input |
+| [OneMap Barrier-Free Access routing](docs/research/onemap-bfa.md) | What SLA's BFA routing offers, access and licensing, and a proposed integration |
 | [Process write-up](docs/process/pathway-process.md) | Internal notes on how the product thinking evolved, and its limits |
 | [Future backend](docs/future-backend.md) | What a production-ready data and moderation architecture would require |
 
@@ -101,7 +105,7 @@ Unit tests (no network, no dependencies):
 node --test tests/*.test.js
 ```
 
-End-to-end browser test, with a local site running. It needs Playwright. Routing is live; search uses recorded Photon-format responses unless you set `LIVE_SEARCH=1`:
+End-to-end browser test, with a local site running (it includes the Ask Pathway scenarios A–G and layout checks). It needs Playwright. Routing is live; search uses recorded Photon-format responses unless you set `LIVE_SEARCH=1`:
 
 ```bash
 node tests/e2e.js
@@ -111,6 +115,12 @@ Service-worker upgrade test (needs Playwright, no network): checks that a new de
 
 ```bash
 node tests/sw-upgrade.js
+```
+
+Ask Pathway compared with the planner for the same task (taps, typing and time to routes, on an emulated phone):
+
+```bash
+node tests/ask-compare.js
 ```
 
 Performance benchmark (simulated slow phone and network):

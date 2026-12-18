@@ -42,3 +42,11 @@ with unit tests. It was removed when Pathway moved to GitHub Pages, and can be r
 - **Privacy:** no accounts are required, but no names, photos of people or precise home locations. Strip EXIF from any photos. Store a coarse location only when the report is about a public place. Publish a privacy notice and a retention period.
 - **Abuse prevention:** rate limits per device and IP, CAPTCHA only on suspicious bursts, profanity and spam checks, and an easy "this report is wrong" flag.
 - **Trust in the interface:** reports never change routing automatically. They appear as *Report* items with the number of confirmations and their age.
+
+## OneMap Barrier-Free Access routing — proposed design
+
+BFA routes need approved access and a secret OneMap token, so they need a server. The full findings and design are in [research/onemap-bfa.md](research/onemap-bfa.md). In short: a `POST /api/bfa-route` function holds the credentials, refreshes the 3-day token, accepts only Singapore coordinates, rate-limits and caches, and returns OneMap's coverage and quota errors as plain reasons. The app shows BFA as an extra option beside the Valhalla routes, with its own confidence label, and never as a replacement.
+
+## AI conversation (optional) — proposed design
+
+Ask Pathway is rule-based today. If a language model is ever added, it must run behind a server so the API key is never in the page, and it may only call the same functions Ask Pathway uses. The architecture, costs and safeguards are in [research/phase-6-feasibility.md](research/phase-6-feasibility.md#future-ai-architecture). Nothing in this repository calls an AI service.
