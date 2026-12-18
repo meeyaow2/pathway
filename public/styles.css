@@ -137,7 +137,7 @@ button{cursor:pointer}
 
 /* Tab bar */
 .tabbar{position:absolute;z-index:50;left:0;right:0;bottom:0;height:var(--tabbar-h);padding-bottom:env(safe-area-inset-bottom);
- background:var(--color-surface);border-top:1px solid var(--color-border);display:grid;grid-template-columns:repeat(4,1fr)}
+ background:var(--color-surface);border-top:1px solid var(--color-border);display:grid;grid-template-columns:repeat(5,1fr)}
 .tabbar button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:.6875rem;line-height:1.2;font-weight:var(--weight-semibold);color:var(--color-text-muted);min-height:var(--tap)}
 .tabbar button[aria-current=page]{color:var(--color-text-brand)}
 .tabbar .icon{width:20px;height:20px}
@@ -296,6 +296,8 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
  /* keep map attribution and scale visible above the sheet. ".app" raises specificity above maplibre-gl.css, which is
     loaded later (lazily) and otherwise resets these to bottom:0, hiding the attribution behind the sheet. */
  .app .maplibregl-ctrl-bottom-right,.app .maplibregl-ctrl-bottom-left{bottom:calc(var(--tabbar-h) + var(--sheet-h));transition:bottom var(--motion)}
+ /* a full sheet leaves no map to attribute; otherwise the controls are pushed up under the header (over Audio mode) */
+ .app[data-sheet=full] .maplibregl-ctrl-bottom-right,.app[data-sheet=full] .maplibregl-ctrl-bottom-left{visibility:hidden}
  .layer-menu{right:0;bottom:50px}
  .app.has-route .brand-row,.app.has-route .quick-picks{display:none}
  .app.has-route .status-line{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
@@ -472,3 +474,31 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
  .app:not(.audio-mode) .map-load-status{position:static;transform:none;margin:var(--space-2) auto}
  .app:not(.audio-mode) .maplibregl-ctrl-bottom-right,.app:not(.audio-mode) .maplibregl-ctrl-bottom-left{bottom:0}
 }
+
+/* Ask Pathway (experimental): a conversation inside the journey panel, beside the map, never over it.
+   Messages are plain text blocks; route facts stay in the planner's own route cards. */
+.chat-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.msg{border-radius:var(--radius-md);padding:10px 12px;max-width:100%;scroll-margin-top:12px}
+.msg:focus{outline:2px solid var(--color-focus,var(--color-brand));outline-offset:2px}
+.msg-user{align-self:flex-end;background:var(--color-brand-soft);max-width:88%}
+.msg-pathway{background:var(--color-surface);border:1px solid var(--color-border)}
+.msg .who{margin:0 0 2px;font-size:.75rem;font-weight:var(--weight-bold);color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.04em}
+.msg-text{margin:0}
+.msg-text + .msg-text{margin-top:6px}
+.msg-list{margin:6px 0 0;padding-left:1.25em}
+.msg-list li + li{margin-top:4px}
+.msg-note{margin:8px 0 0}
+.msg-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.msg-actions .btn{min-height:var(--tap);text-align:left;white-space:normal;height:auto;padding-top:8px;padding-bottom:8px}
+.ask-status:empty{display:none}
+.ask-suggest{display:flex;flex-wrap:wrap;gap:6px}
+.ask-suggest .chip-sm{min-height:36px;white-space:normal;text-align:left;flex:0 1 auto;padding:6px 12px;line-height:1.3}
+.ask-composer{position:sticky;bottom:calc(-1 * var(--space-6));margin-left:calc(-1 * var(--space-4));margin-right:calc(-1 * var(--space-4));
+ padding:8px var(--space-4) calc(var(--space-6) + 4px);background:var(--color-surface);border-top:1px solid var(--color-border)}
+.ask-composer .field-label{display:block;margin-bottom:4px}
+.ask-row{display:flex;gap:8px;align-items:stretch}
+.ask-row input{flex:1;min-width:0;min-height:var(--tap);font-size:1rem;border:1px solid var(--color-border-strong,var(--color-border));border-radius:var(--radius-md);padding:0 12px;background:var(--color-surface);color:var(--color-text)}
+.ask-send{flex:none}
+@media (min-width:900px){ .ask-composer{bottom:-24px;margin-left:-14px;margin-right:-14px;padding:8px 14px 24px} }
+.app.audio-mode .ask-composer{position:static;margin:0;padding:8px 0 0;border-top:0}
+@media (prefers-reduced-motion:reduce){ .chat-log *{transition:none} }

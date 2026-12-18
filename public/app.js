@@ -281,14 +281,16 @@ $('sheet-handle').addEventListener('pointerup', () => {
  if (dragMoved) { const r = h / innerHeight; setSheet(r < .36 ? 'peek' : r < .72 ? 'half' : 'full'); setTimeout(() => { dragMoved = false; }, 50); }
 });
 
-const PAGES = ['planner', 'reports', 'saved', 'about'];
+const PAGES = ['planner', 'ask', 'reports', 'saved', 'about'];
 function changePage(page, focus = true) {
  PAGES.forEach(p => $(p).classList.toggle('hidden', p !== page));
  qs('[data-page]').forEach(b => b.dataset.page === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
  app.dataset.page = page;
  if (page === 'reports') loadReports();
  if (page === 'saved') renderSaved();
- setSheet(page === 'planner' ? (state.routes.length ? 'half' : 'peek') : 'full');
+ if (page === 'ask') openAsk();
+ // Ask Pathway opens half-height on phones so the map stays in view; the other pages need the full sheet.
+ setSheet(page === 'planner' ? (state.routes.length ? 'half' : 'peek') : page === 'ask' ? (app.dataset.sheet === 'full' ? 'full' : 'half') : 'full');
  $('sheet-content').scrollTop = 0;
  if (focus) { const h = $(page).querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); } }
 }
@@ -356,7 +358,7 @@ function setupCombo(which) {
 }
 setupCombo('start'); setupCombo('end');
 
-function selectPlace(which, r, {plan = true} = {}) {
+function selectPlace(which, r, {plan = true, announce = true} = {}) {
  const p = {name: r.name || r.address || 'Selected place', address: r.address || '', lat: Number(r.lat), lng: Number(r.lng)};
  if (r.station) p.station = r.station; if (r.exit) p.exit = r.exit; if (r.base) p.base = r.base;
  if (r.exit && !r.base) p.base = {name: r.station, address: '', station: r.station, lat: p.lat, lng: p.lng}; // station centre unknown here; refined below
@@ -365,9 +367,11 @@ function selectPlace(which, r, {plan = true} = {}) {
  clearRoutes(); drawMarkers();
  if (p.station) P.loadExits().then(d => { const st = d.byName.get(p.station.toLowerCase()); if (st && p.base && p.exit) Object.assign(p.base, {lat: st.lat, lng: st.lng}); renderEntrances(); }).catch(() => {});
  else { detectStation(which); renderEntrances(); }
- $('address-status').textContent = (which === 'start' ? 'Start' : 'Destination') + ': ' + p.name + (p.address ? ', ' + p.address : '') + '.' +
-  (!plan ? '' : which === 'end' && !state.start ? ' Next, choose where you’re starting from, or use your current location.' : which === 'start' && !state.end ? ' Next, choose a destination.' : '');
- voiceOnly($('address-status').textContent);
+ if (announce) {
+  $('address-status').textContent = (which === 'start' ? 'Start' : 'Destination') + ': ' + p.name + (p.address ? ', ' + p.address : '') + '.' +
+   (!plan ? '' : which === 'end' && !state.start ? ' Next, choose where you’re starting from, or use your current location.' : which === 'start' && !state.end ? ' Next, choose a destination.' : '');
+  voiceOnly($('address-status').textContent);
+ }
  updateSummary();
  if (state.start && state.end && plan) planRoutes();
  else { fitView(); if (plan) (state.end ? $('start-search') : $('end-search')).focus(); }
@@ -399,18 +403,22 @@ function getPosition(opts = {}) {
   navigator.geolocation.getCurrentPosition(resolve, reject, {enableHighAccuracy: true, timeout: 15000, maximumAge: 10000, ...opts});
  });
 }
-$('gps-start').addEventListener('click', async () => {
+/** Use the current GPS position as the start. Returns {ok, text}; `plan` false when Ask Pathway asks for confirmation first. */
+async function useCurrentLocation({plan = true} = {}) {
  $('address-status').textContent = 'Asking for your current location…'; $('gps-start').setAttribute('aria-busy', 'true');
  try {
   const pos = await getPosition();
   const p = {name: 'My location', address: 'GPS ±' + Math.round(pos.coords.accuracy || 0) + ' m', lat: pos.coords.latitude, lng: pos.coords.longitude};
-  if (!inSG(p)) { $('address-status').textContent = 'Your location appears to be outside Singapore, so it can’t be used as a start.'; return; }
+  if (!inSG(p)) { const t = 'Your location appears to be outside Singapore, so it can’t be used as a start.'; $('address-status').textContent = t; return {ok: false, text: t}; }
   lastGPS = {lat: p.lat, lng: p.lng, accuracy: Math.round(pos.coords.accuracy || 0)};
-  selectPlace('start', p);
-  $('address-status').textContent = 'Start set to your location (accuracy ±' + lastGPS.accuracy + ' m). GPS may not match an accessible entrance.' + (state.end ? '' : ' Next, choose a destination.');
- } catch (e) { $('address-status').textContent = gpsErrorText(e); }
+  selectPlace('start', p, {plan});
+  const t = 'Start set to your location (accuracy ±' + lastGPS.accuracy + ' m). GPS may not match an accessible entrance.';
+  $('address-status').textContent = t + (state.end ? '' : ' Next, choose a destination.');
+  return {ok: true, text: t};
+ } catch (e) { const t = gpsErrorText(e); $('address-status').textContent = t; return {ok: false, text: t}; }
  finally { $('gps-start').removeAttribute('aria-busy'); }
-});
+}
+$('gps-start').addEventListener('click', () => useCurrentLocation());
 
 /* ------------------------------------------------------------ routing */
 function clearRoutes() {
@@ -441,13 +449,16 @@ async function loadSummaries() {
   renderRoutes(); updateSummary();
  }
  if (run !== summaryRun) return;
+ document.dispatchEvent(new CustomEvent('pathway:summaries', {detail: {run}}));
  if (!state.userPicked && routes.length > 1) { const rec = recommendIndex(routes); if (rec !== state.selected) { state.selected = rec; refreshJourneyRoute(); renderRoutes(); drawRoutes(false); } }
  const spokenParts = routes.map((r, i) => state.summaries[i] && !state.summaries[i].loading ? Access.spoken(state.summaries[i], 'Option ' + (i + 1)) : '').filter(Boolean);
- if (!spokenParts.length) return;
+ if (!spokenParts.length || state.quiet) return;
  if (state.audioMode || autoSpeak()) notify('Accessibility details ready. ' + spokenParts.join(' '), {key: 'acc' + run});
  else speaker.announce('Accessibility details are ready for ' + plural(spokenParts.length, 'route', 'routes') + '.');
 }
-async function planRoutes() {
+async function planRoutes(opts) {
+ // Ask Pathway reports the result in the conversation itself, so the planner's own announcement is skipped then.
+ state.quiet = !!(opts && opts.quiet);
  if (!state.start || !state.end) { toast('Choose a start and a destination first.'); (state.start ? $('end-search') : $('start-search')).focus(); return; }
  if (state.start.lat === state.end.lat && state.start.lng === state.end.lng) { toast('Start and destination are the same place.'); return; }
  const btn = $('plan'); state.planning = true; summaryRun++; // cancel any details still loading for the previous routes
@@ -460,17 +471,19 @@ async function planRoutes() {
   app.classList.add('has-route');
   const r = state.routes[state.selected];
   const msg = plural(state.routes.length, 'route', 'routes') + ' found. Suggested: ' + r.label + ', ' + fmtTime(r.duration_s) + ', ' + fmtDist(r.distance_m) + '. Accessibility not verified.';
-  notify(A.compareSummary(state.routes, state.selected, recommendIndex(state.routes))); buzz(60);
-  if (!matchMedia('(min-width: 600px)').matches) setSheet('peek');
+  if (!state.quiet) notify(A.compareSummary(state.routes, state.selected, recommendIndex(state.routes))); buzz(60);
+  if (!matchMedia('(min-width: 600px)').matches && app.dataset.page === 'planner') setSheet('peek');
   if (!state.audioMode) $('sheet-content').scrollTop = 0; // collapsed sheet shows Start + the new route, not where you last scrolled
  } catch (e) {
   state.routes = [illustrative()]; state.selected = 0;
-  toast('Routing unavailable: ' + e.message, true); notify('Routing unavailable. ' + e.message + ' A straight-line illustration is shown instead; it is not a walking route.', {priority: 'high', key: 'route-fail'});
+  toast('Routing unavailable: ' + e.message, true);
+  if (!state.quiet) notify('Routing unavailable. ' + e.message + ' A straight-line illustration is shown instead; it is not a walking route.', {priority: 'high', key: 'route-fail'});
  } finally {
   state.planning = false; btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Get walking directions';
   $('routes').removeAttribute('aria-busy');
   refreshJourneyRoute(); renderRoutes(); drawRoutes(); renderAvoid();
   if (state.routes.length && !state.routes[0].illustrative) loadSummaries();
+  else document.dispatchEvent(new CustomEvent('pathway:summaries', {detail: {run: summaryRun}}));
  }
 }
 /* When the wheelchair and standard profiles choose the same path, show one route, not two "options" that only differ
@@ -587,20 +600,24 @@ async function chooseExit(which, exitName) {
 }
 
 /* "Something changed?" — avoid a specific lift, stair or crossing on the route and look for another way. */
+const AVOID_LABEL = {elevator: 'Lift', stairs: 'Stairs', escalator: 'Escalator', crossing: 'Crossing'};
+/** Look for routes that avoid one lift, stair, escalator or crossing in the selected route's directions. */
+function avoidStep(stepIndex, {quiet = false} = {}) {
+ const r = state.routes[state.selected], s = r && r.steps[stepIndex];
+ if (!s || !AVOID_LABEL[s.kind] || s.shape_index == null) return Promise.resolve(false);
+ const pt = r.geometry[Math.min(s.shape_index + 1, r.geometry.length - 1)];
+ state.exclude.push({lat: pt[0], lng: pt[1]});
+ if (!quiet) notify('Looking for routes that avoid that ' + AVOID_LABEL[s.kind].toLowerCase() + '. Pathway can’t confirm the new route is accessible.', {key: 'avoid' + Date.now()});
+ return planRoutes({quiet}).then(() => true);
+}
 function renderAvoid() {
- const r = state.routes[state.selected], list = $('avoid-list');
- const LABEL = {elevator: 'Lift', stairs: 'Stairs', escalator: 'Escalator', crossing: 'Crossing'};
+ const r = state.routes[state.selected], list = $('avoid-list'), LABEL = AVOID_LABEL;
  const items = r && !r.illustrative ? r.steps.map((s, i) => ({s, i})).filter(({s}) => LABEL[s.kind] && s.shape_index != null) : [];
  list.innerHTML = (state.exclude.length ? '<p class="small">Avoiding ' + plural(state.exclude.length, 'point', 'points') + '. <button type="button" class="btn" id="clear-avoid">Stop avoiding</button></p>' : '') +
   (items.length ? '<p class="small muted">If a lift is out of service or a way is blocked, choose it to look for routes that avoid it. Pathway can’t confirm the new route is accessible.</p><div class="chips">' +
    items.map(({s, i}) => '<button type="button" class="chip" data-avoid="' + i + '">Avoid ' + esc(LABEL[s.kind].toLowerCase()) + ' (step ' + (i + 1) + ')</button>').join('') + '</div>' :
    '<p class="small muted">No lifts, stairs or crossings listed in the directions for this route.</p>');
- qs('[data-avoid]', list).forEach(b => b.addEventListener('click', () => {
-  const s = r.steps[Number(b.dataset.avoid)], pt = r.geometry[Math.min(s.shape_index + 1, r.geometry.length - 1)];
-  state.exclude.push({lat: pt[0], lng: pt[1]});
-  notify('Looking for routes that avoid that ' + LABEL[s.kind].toLowerCase() + '. Pathway can’t confirm the new route is accessible.', {key: 'avoid' + Date.now()});
-  planRoutes();
- }));
+ qs('[data-avoid]', list).forEach(b => b.addEventListener('click', () => avoidStep(Number(b.dataset.avoid))));
  $('clear-avoid')?.addEventListener('click', () => { state.exclude = []; planRoutes(); });
 }
 function renderCta() {
@@ -767,7 +784,8 @@ $('journey-announce').addEventListener('click', () => {
  else parts.push('Total distance ' + A.spokenDistance(t.length) + '.');
  speak(parts.filter(Boolean).join(' '), true);
 });
-$('where-am-i').addEventListener('click', async () => {
+/** "Where am I?": approximate place name near the GPS position. Shown as text as well as spoken (not audio-only). */
+async function whereAmI({say = true} = {}) {
  const b = $('where-am-i'); b.setAttribute('aria-busy', 'true');
  try {
   const p = await getPosition({maximumAge: 5000});
@@ -775,10 +793,13 @@ $('where-am-i').addEventListener('click', async () => {
   const acc = Math.round(p.coords.accuracy || 0);
   let place = '';
   try { place = await P.reverse(p.coords.latitude, p.coords.longitude); } catch { place = ''; }
-  speak((place ? 'Approximately near ' + place + '. ' : 'Your position was found, but no nearby place name is available. ') + 'GPS accuracy about ' + A.spokenDistance(acc) + '. Place names come from OpenStreetMap and may be imprecise.', true);
- } catch (e) { const t = gpsErrorText(e); $('gps-status').textContent = t; speak(t, true); }
+  const t = (place ? 'Approximately near ' + place + '. ' : 'Your position was found, but no nearby place name is available. ') + 'GPS accuracy about ' + A.spokenDistance(acc) + '. Place names come from OpenStreetMap and may be imprecise.';
+  $('gps-status').textContent = t; if (say) speak(t, true);
+  return {ok: true, text: t};
+ } catch (e) { const t = gpsErrorText(e); $('gps-status').textContent = t; if (say) speak(t, true); return {ok: false, text: t}; }
  finally { b.removeAttribute('aria-busy'); }
-});
+}
+$('where-am-i').addEventListener('click', () => whereAmI());
 $('journey-recalculate').addEventListener('click', async () => {
  if (!lastGPS || !state.end) return;
  const prev = {start: state.start, routes: state.routes, selected: state.selected, value: $('start-search').value};
@@ -1021,6 +1042,70 @@ document.addEventListener('keydown', e => {
 document.addEventListener('click', e => { if (!e.target.closest('#layer-menu,#layers')) { $('layer-menu').classList.add('hidden'); $('layers').setAttribute('aria-expanded', 'false'); } });
 function connectivity() { $('offline-banner').classList.toggle('hidden', navigator.onLine); }
 addEventListener('online', () => { connectivity(); toast('Back online.'); }); addEventListener('offline', connectivity);
+
+/* ------------------------------------------------------------ Ask Pathway (experimental, rule-based)
+ * The conversation (ask.js + ask-ui.js) is loaded only when the Ask tab is first opened. It can't change anything
+ * directly: it calls these actions, which are the same functions the planner's own buttons use. A future AI
+ * integration would call the same small set (see docs/ask-pathway.md); route facts always come from here. */
+const PREF_LABELS = Object.fromEntries(PREF_GROUPS.flatMap(g => g.items));
+function waitForSummaries(ms = 9000) {
+ return new Promise(res => { const t = setTimeout(done, ms); function done() { clearTimeout(t); document.removeEventListener('pathway:summaries', done); res(); } document.addEventListener('pathway:summaries', done); });
+}
+function reselect() { if (state.routes.length > 1) { state.selected = recommendIndex(state.routes); refreshJourneyRoute(); renderRoutes(); drawRoutes(false); } }
+const askActions = {
+ snapshot: () => ({
+  start: state.start && {name: state.start.name, station: state.start.station, exit: state.start.exit},
+  end: state.end && {name: state.end.name, station: state.end.station, exit: state.end.exit},
+  routes: state.routes.map(r => ({label: r.label, profile: r.profile, distance_m: r.distance_m, duration_s: r.duration_s, illustrative: !!r.illustrative, sameAs: r.sameAs || null,
+   counts: {...r.counts}, steps: r.steps.map(s => ({instruction: s.instruction, short: s.short, kind: s.kind, distance_m: s.distance_m, shape_index: s.shape_index}))})),
+  summaries: state.summaries, selected: state.selected, recommended: state.routes.length > 1 ? recommendIndex(state.routes) : 0,
+  tagLabel: routePrefsOn() ? 'Best match' : 'Fastest', prefs: {...state.prefs}, access: {...state.access}, prefLabels: PREF_LABELS,
+  planning: state.planning, exclude: state.exclude.length, guiding: guide.active,
+ }),
+ search: q => P.search(q, {mode: 'submit'}), // explicit search: falls back to the backup service when Photon is busy
+ setPlace(which, r) { selectPlace(which, r, {plan: false, announce: false}); return state[which]; },
+ async plan() { const p = planRoutes({quiet: true}); await p; if (state.routes.length && !state.routes[0].illustrative) await waitForSummaries(); },
+ select(i) { if (!state.routes[i]) return; state.selected = i; state.userPicked = true; refreshJourneyRoute(); renderRoutes(); drawRoutes(); renderAvoid(); },
+ async avoid(stepIndex) { const ok = await avoidStep(stepIndex, {quiet: true}); if (ok && state.routes.length && !state.routes[0].illustrative) await waitForSummaries(); return ok; },
+ async clearAvoid() { state.exclude = []; await askActions.plan(); },
+ /** Turn on a "Your needs" preset (wheelchair) or one preference. Returns the keys that changed and whether routes must be recalculated. */
+ apply(changes) {
+  const before = {prefs: {...state.prefs}, access: {...state.access}}, on = [];
+  for (const c of changes) {
+   if (c.need && PRESETS[c.need]) { state.access[c.need] = true; PRESETS[c.need].forEach(k => { if (!state.prefs[k]) on.push(k); state.prefs[k] = true; }); }
+   else if (c.key && PREF_LABELS[c.key] && !state.prefs[c.key]) { state.prefs[c.key] = true; on.push(c.key); }
+  }
+  save(); renderPrefs(); reselect(); syncVoiceSettings();
+  return {on: [...new Set(on)], needs: changes.filter(c => c.need && PRESETS[c.need]).map(c => c.need), before, replan: on.includes('lifts') && state.routes.length && !state.routes[0].illustrative};
+ },
+ restore(before) {
+  const replan = !!before.prefs.lifts !== !!state.prefs.lifts;
+  state.prefs = {...before.prefs}; state.access = {...before.access}; save(); renderPrefs(); reselect(); syncVoiceSettings(); renderDetails();
+  return {replan: replan && state.routes.length && !state.routes[0].illustrative};
+ },
+ setSimple(on) { togglePref('simple', on); },
+ overview() { changePage('planner', false); setSheet(state.routes.length ? 'half' : 'peek'); const h = $('routes-heading'); h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); h.scrollIntoView({block: 'start'}); },
+ steps() { changePage('planner', false); setSheet('full'); $('steps-more').open = true; const h = $('details-title'); h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); h.scrollIntoView({block: 'start'}); },
+ exits() { if ($('rec-exit').classList.contains('hidden')) return false; changePage('planner', false); $('rec-exit').click(); return true; },
+ guidance() { changePage('planner', false); setSheet('half'); const h = $('journey-heading'); h.setAttribute('tabindex', '-1'); $('journey-preview').scrollIntoView({block: 'start'}); h.focus({preventScroll: true}); },
+ useLocation: () => useCurrentLocation({plan: false}),
+ whereAmI: () => whereAmI({say: false}),
+ swap() { [state.start, state.end] = [state.end, state.start]; $('start-search').value = state.start?.name || ''; $('end-search').value = state.end?.name || ''; state.exclude = []; clearRoutes(); drawMarkers(); renderEntrances(); updateSummary(); },
+ clearJourney() { state.start = state.end = null; $('start-search').value = $('end-search').value = ''; state.exclude = []; clearRoutes(); drawMarkers(); renderEntrances(); updateSummary(); $('address-status').textContent = ''; },
+ read: text => speak(text, true),
+ voiceOn: () => !!autoSpeak() && (state.prefs.voiceTarget || 'voice') === 'voice' && !state.prefs.visual && 'speechSynthesis' in window,
+ say: text => notify(text, {priority: 'low', key: 'ask' + Date.now()}), // spoken if automatic speech is on, otherwise announced once to screen readers
+ setSheet,
+ isPhone: () => !matchMedia('(min-width: 600px)').matches,
+};
+let askLoading = null;
+const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => { s.remove(); rej(Error(src)); }; document.head.appendChild(s); });
+function openAsk() {
+ if (window.PathwayAskUI) return;
+ askLoading = askLoading || loadScript('ask.js').then(() => loadScript('ask-ui.js')).then(() => window.PathwayAskUI.mount(askActions))
+  .catch(() => { askLoading = null; $('ask-status').textContent = 'Ask Pathway couldn’t load. Check your connection and open the Ask tab again. The planner still works.'; });
+}
+$('ask-form').addEventListener('submit', e => e.preventDefault()); // until ask-ui.js has loaded
 
 /* ------------------------------------------------------------ start */
 async function startup() {
