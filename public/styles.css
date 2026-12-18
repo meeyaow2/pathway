@@ -300,6 +300,7 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
  .app[data-sheet=full] .maplibregl-ctrl-bottom-right,.app[data-sheet=full] .maplibregl-ctrl-bottom-left{visibility:hidden}
  .layer-menu{right:0;bottom:50px}
  .app.has-route .brand-row,.app.has-route .quick-picks{display:none}
+ .app[data-page=ask] .quick-picks{display:none} /* the conversation offers its own suggestions; this leaves it more room */
  .app.has-route .status-line{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0}
  .app.has-route .search-card{padding:6px}
  .app.has-route[data-sheet=peek]{--sheet-h:196px}
@@ -485,11 +486,20 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 .msg .who{margin:0 0 2px;font-size:.75rem;font-weight:var(--weight-bold);color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.04em}
 .msg-text{margin:0}
 .msg-text + .msg-text{margin-top:6px}
-.msg-list{margin:6px 0 0;padding-left:1.25em}
+.msg-list{margin:6px 0 8px;padding-left:1.25em}
 .msg-list li + li{margin-top:4px}
 .msg-note{margin:8px 0 0}
 .msg-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .msg-actions .btn{min-height:var(--tap);text-align:left;white-space:normal;height:auto;padding-top:8px;padding-bottom:8px}
+.msg-routes{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.route-pick{display:grid;gap:2px;width:100%;text-align:left;padding:8px 12px;border:1px solid var(--color-border-strong,var(--color-border));border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-text);font:inherit;line-height:1.35;min-height:var(--tap)}
+button.route-pick{cursor:pointer}
+button.route-pick:hover{border-color:var(--color-brand)}
+.route-pick[aria-pressed=true]{border:2px solid var(--color-brand);background:var(--color-brand-soft);padding:7px 11px}
+.route-pick-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.route-pick-time{font-weight:var(--weight-bold);white-space:nowrap}
+.route-pick-meta,.route-pick-facts{font-size:.875rem;color:var(--color-text-muted)}
+.route-pick-meta{color:var(--color-text-brand);font-weight:var(--weight-semibold)}
 .ask-status:empty{display:none}
 .ask-suggest{display:flex;flex-wrap:wrap;gap:6px}
 .ask-suggest .chip-sm{min-height:36px;white-space:normal;text-align:left;flex:0 1 auto;padding:6px 12px;line-height:1.3}

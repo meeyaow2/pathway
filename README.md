@@ -37,7 +37,7 @@ Pathway is designed with a broad range of people in mind, including wheelchair u
   Updates come either from Pathway's own voice or through your screen reader, never both at once. Crossings, stairs and lifts are described with their uncertainty. Pathway never says it's safe to cross.
 - **Try GPS journey guidance.** Approximate progress, the current step, off-route warnings, rerouting, and optional vibration cues on Android.
 - **Experimental: read a sign.** Take a photo of printed text, such as an exit sign or building name, and Pathway reads it **on your device**. Photos are never uploaded or saved, and the result is presented as a possibly-wrong interpretation. It doesn't detect obstacles, vehicles or crossings.
-- **Experimental: Ask Pathway.** Type a request such as *“Orchard MRT to Paragon”*, *“I use a wheelchair”*, *“Why are these routes different?”* or *“I can’t use these stairs”*. Ask Pathway fills in the planner, compares the same route cards and explains the data in plain language. It follows a fixed set of rules and **isn’t an AI model**. It only words what the route data already says, says clearly when it doesn’t understand, and asks before changing a route. The search fields, map and Audio Mode work as before.
+- **Experimental: Ask Pathway.** Type your journey and needs in one message, such as *“Orchard MRT to Paragon, I can’t walk far”*, or ask *“Which route is better?”*, *“Is it step-free?”* or *“I can’t take this staircase”*. Ask Pathway fills in the planner, shows the same route cards, and says what each setting really changes and what the data can’t tell. It follows a fixed set of rules and **isn’t an AI model**. It only words what the route data already says, asks when a request is unclear, says when it can’t help and why, and asks before replacing a route. The search fields, map and Audio Mode work as before.
 - **Explore community reporting.** Create a test barrier report in your browser to see how community observations might support better accessibility information in the future. These demo reports are not shared or verified.
 
 ## Accessibility is more than one feature
@@ -115,6 +115,12 @@ Service-worker upgrade test (needs Playwright, no network): checks that a new de
 
 ```bash
 node tests/sw-upgrade.js
+```
+
+Ask Pathway compared with the planner for the same task (taps, typing and time to routes, on an emulated phone):
+
+```bash
+node tests/ask-compare.js
 ```
 
 Performance benchmark (simulated slow phone and network):

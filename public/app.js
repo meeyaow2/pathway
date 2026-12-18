@@ -1068,15 +1068,23 @@ const askActions = {
  select(i) { if (!state.routes[i]) return; state.selected = i; state.userPicked = true; refreshJourneyRoute(); renderRoutes(); drawRoutes(); renderAvoid(); },
  async avoid(stepIndex) { const ok = await avoidStep(stepIndex, {quiet: true}); if (ok && state.routes.length && !state.routes[0].illustrative) await waitForSummaries(); return ok; },
  async clearAvoid() { state.exclude = []; await askActions.plan(); },
- /** Turn on a "Your needs" preset (wheelchair) or one preference. Returns the keys that changed and whether routes must be recalculated. */
+ /** Apply what someone said about their needs: a "Your needs" preset (wheelchair, mobility), a need with its own
+  *  settings, or one setting turned on or off. "I don't use a wheelchair" only turns wheelchair routing off.
+  *  Returns what changed, so the reply can say exactly that, and whether routes must be recalculated. */
  apply(changes) {
-  const before = {prefs: {...state.prefs}, access: {...state.access}}, on = [];
+  const before = {prefs: {...state.prefs}, access: {...state.access}}, on = [], off = [], needs = [];
+  const turn = (k, v) => { if (!PREF_LABELS[k] || !!state.prefs[k] === v) return; state.prefs[k] = v; (v ? on : off).push(k); };
   for (const c of changes) {
-   if (c.need && PRESETS[c.need]) { state.access[c.need] = true; PRESETS[c.need].forEach(k => { if (!state.prefs[k]) on.push(k); state.prefs[k] = true; }); }
-   else if (c.key && PREF_LABELS[c.key] && !state.prefs[c.key]) { state.prefs[c.key] = true; on.push(c.key); }
+   if (c.need) {
+    needs.push({need: c.need, on: c.on !== false});
+    if (c.on === false) { if (c.need === 'wheelchair') { state.access.wheelchair = false; turn('stepfree', false); } continue; }
+    if (PRESETS[c.need]) { state.access[c.need] = true; PRESETS[c.need].forEach(k => turn(k, true)); }
+    else (c.keys || []).forEach(k => turn(k, true));
+   } else if (c.key) turn(c.key, c.on !== false);
   }
   save(); renderPrefs(); reselect(); syncVoiceSettings();
-  return {on: [...new Set(on)], needs: changes.filter(c => c.need && PRESETS[c.need]).map(c => c.need), before, replan: on.includes('lifts') && state.routes.length && !state.routes[0].illustrative};
+  const routed = state.routes.length && !state.routes[0].illustrative;
+  return {on: [...new Set(on)], off: [...new Set(off)], needs, before, replan: !!(routed && (on.includes('lifts') || off.includes('lifts')))};
  },
  restore(before) {
   const replan = !!before.prefs.lifts !== !!state.prefs.lifts;
@@ -1084,6 +1092,7 @@ const askActions = {
   return {replan: replan && state.routes.length && !state.routes[0].illustrative};
  },
  setSimple(on) { togglePref('simple', on); },
+ audioMode() { if (!state.audioMode) setAudioMode(true); },
  overview() { changePage('planner', false); setSheet(state.routes.length ? 'half' : 'peek'); const h = $('routes-heading'); h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); h.scrollIntoView({block: 'start'}); },
  steps() { changePage('planner', false); setSheet('full'); $('steps-more').open = true; const h = $('details-title'); h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); h.scrollIntoView({block: 'start'}); },
  exits() { if ($('rec-exit').classList.contains('hidden')) return false; changePage('planner', false); $('rec-exit').click(); return true; },

@@ -8,22 +8,7 @@ const URL_ = process.env.PATHWAY_URL || 'http://127.0.0.1:8765/pathway/';
 const OUT = process.env.SHOT_DIR || path.join(__dirname, 'screenshots');
 const AXE = process.env.AXE_PATH;
 const results = []; const ok = (name, pass, info = '') => { results.push({name, pass, info}); console.log((pass ? 'PASS ' : 'FAIL ') + name + (info ? ' — ' + info : '')); };
-const PLACES = [
-  ['Orchard MRT Station', 'Orchard Road', '238872', 1.30425, 103.83206], ['Orchard', '', '', 1.3048, 103.8318],
-  ['Somerset MRT Station', 'Orchard Road', '238885', 1.30062, 103.83864], ['Paragon', 'Orchard Road', '238859', 1.3035, 103.8355], ['Paragon Medical Suites', 'Orchard Road', '238859', 1.3037, 103.8357],
-];
-async function nominatimFixture(route) {
-  const body = [{lat: '1.3035', lon: '103.8355', name: 'Paragon', addresstype: 'building', address: {road: 'Orchard Road', house_number: '290', postcode: '238859', suburb: 'Orchard', country_code: 'sg'}}];
-  await route.fulfill({status: 200, contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: JSON.stringify(body)});
-}
-async function photonFixture(route) {
-  const u = new URL(route.request().url()), q = (u.searchParams.get('q') || '').toLowerCase();
-  const words = q.split(/\s+/).filter(w => w.length > 2), score = n => words.filter(w => n.toLowerCase().includes(w)).length;
-  const pick = u.pathname.includes('reverse') ? [PLACES[0]] : PLACES.filter(([n]) => score(n) > 0).sort((a, b) => score(b[0]) - score(a[0]));
-  const features = pick.map(([name, street, postcode, lat, lon]) => ({type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]},
-    properties: {name, street, postcode, district: 'Orchard', city: 'Singapore', countrycode: 'SG', osm_key: 'railway'}}));
-  await route.fulfill({status: 200, contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: JSON.stringify({type: 'FeatureCollection', features})});
-}
+const {photonFixture, nominatimFixture} = require('./fixtures/search.js');
 // Pairs of regions that must never overlap on screen.
 function overlaps() {
   const box = sel => { const e = document.querySelector(sel); if (!e) return null; const st = getComputedStyle(e); if (st.display === 'none' || st.visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return r.width && r.height ? r : null; };
@@ -252,25 +237,36 @@ async function pick(page, which, query, how = 'keyboard') {
     await a.click('.tabbar [data-page=ask]'); await a.waitForSelector('#ask-log .msg-pathway');
     ok('Ask: opens beside the map (half-height panel on phones), not over it', await a.evaluate(() => document.getElementById('app').dataset.sheet) === 'half');
 
-    // A — natural-language planning
-    let t = await send('I’m at Orchard MRT and use a wheelchair. How do I get to Paragon?');
-    ok('Ask A: understands the journey and the need, and says what it can’t verify', /from Orchard MRT Station to Paragon/.test(t) && /wheelchair user/i.test(t) && /can’t verify/.test(t), t.slice(0, 160));
-    ok('Ask A: the planner shows the same journey', (await a.inputValue('#start-search')) === 'Orchard MRT Station' && (await a.inputValue('#end-search')) === 'Paragon');
-    ok('Ask A: routes are only calculated when the person asks', (await a.locator('.route-card').count()) === 0 && await hasAction('Find and compare routes'));
-    t = await choose('Find and compare routes');
+    // A — several needs in one casual message: journey + "can't walk far" + "avoid stairs" set up the planner and find routes in one step
+    let t = await send('I’m at Orchard MRT and I cant walk far, and I want to avoid stairs. How do I get to Paragon?');
+    ok('Ask A: understands the journey and both needs, and finds routes without an extra confirm step', /Avoid stairs/.test(t) && /Shorter distance/.test(t) && (await a.locator('.route-card').count()) > 0, t.slice(0, 200));
+    ok('Ask A: the planner shows the same journey and settings', (await a.inputValue('#start-search')) === 'Orchard MRT Station' && (await a.inputValue('#end-search')) === 'Paragon' &&
+      await a.evaluate(() => { const p = window.__pathway.state.prefs; return !!(p.avoidstairs && p.shorter); }));
+    ok('Ask A: says the settings choose between two routes and can’t verify step-free', /choose which of Pathway’s two routes/.test(t) && /can’t verify that any route is step-free/.test(t), t.slice(0, 300));
     const cardLabels = await a.locator('.route-card .label').evaluateAll(n => n.map(x => x.firstChild.textContent.trim()));
     const cardTimes = await a.locator('.route-card .time').allInnerTexts();
-    ok('Ask A: the reply describes the actual route cards (same options, same times)', cardLabels.length > 0 && cardLabels.every(l => t.includes(l)) && cardTimes.every(x => t.includes(x)), JSON.stringify({cardLabels, cardTimes}));
-    ok('Ask A: after a button, focus moves to the reply', await a.evaluate(() => document.activeElement.classList.contains('msg-pathway')));
-    // B — preference without a step-free claim
+    const picks = () => replies().last().locator('button.route-pick');
+    const pickTimes = await picks().locator('.route-pick-time').allInnerTexts();
+    ok('Ask A: route cards in the reply match the planner (same options, same times)', cardLabels.length > 0 && (await picks().count()) === cardLabels.length && cardTimes.every(x => pickTimes.includes(x)), JSON.stringify({cardTimes, pickTimes}));
+    ok('Ask A: the selected route card says so to screen readers (aria-pressed)', (await picks().evaluateAll(b => b.filter(x => x.getAttribute('aria-pressed') === 'true').length)) === 1);
+    // Mixed needs that pull apart are stated as a trade-off, not hidden
+    if (cardLabels.length > 1) ok('Ask A: when “fewer stairs” and “less walking” disagree, the reply says so', /pull in different directions/.test(t) || !/wheelchair-profile route has fewer/.test(t), t.slice(0, 400));
+    // No sentence anywhere says a route is step-free, safe or accessible (unless it negates it)
     const all = async () => (await replies().allInnerTexts()).join(' ');
-    // A sentence that says a route is step-free, safe or accessible is a claim unless the same sentence negates it ("can’t confirm … is accessible").
     const claims = (await all()).split(/(?<=[.?!])\s+|\n+/).filter(x => /\b(is|are) (step-free|safe|accessible)\b|\bverified accessible\b/i.test(x) && !/n’t|n't|\bnot\b|\bno\b|\bnobody\b|\bnever\b/i.test(x));
-    ok('Ask B: never calls a route step-free, safe or verified accessible', claims.length === 0 && /Not verified as accessible/.test(t), claims.join(' | '));
-    // C — explanation of differences, from the data
-    t = await send('Why are these routes different?');
-    ok('Ask C: explains the difference from route data', cardLabels.length > 1 ? /compared with the standard walking route/.test(t) && /stair section|walking|min/.test(t) : /only one|same path/.test(t), t.slice(0, 200));
-    ok('Ask C: invents no ramps, shelter or kerb details', !/ramp|kerb|shelter|covered/i.test(t));
+    ok('Ask A: never calls a route step-free, safe or verified accessible', claims.length === 0, claims.join(' | '));
+    // Choosing a route card selects it on the map and in the planner; the older card becomes plain text
+    if (cardLabels.length > 1) {
+      const other = await picks().evaluateAll(b => b.findIndex(x => x.getAttribute('aria-pressed') !== 'true'));
+      const n = await replies().count(); await picks().nth(other).click(); await waitReply(n);
+      ok('Ask: choosing a route card selects it in the planner too', await a.evaluate(i => window.__pathway.state.selected === i, other));
+      ok('Ask: earlier route cards become plain text (they can’t act on a changed route)', await a.evaluate(() => [...document.querySelectorAll('#ask-log .msg-pathway')].slice(0, -1).every(m => !m.querySelector('button.route-pick'))));
+      ok('Ask: after choosing a card, focus moves to the reply', await a.evaluate(() => document.activeElement.classList.contains('msg-pathway')));
+    }
+    // Comparison: trade-offs from the data, no verdict
+    t = await send('difference between these two routes');
+    ok('Ask: comparison lists trade-offs from route data and gives no verdict', cardLabels.length > 1 ? /depends on what matters to you/.test(t) && /(Shorter|Quicker|stair sections)/.test(t) : /same path|One route/.test(t), t.slice(0, 200));
+    ok('Ask: comparison invents no ramps or kerb details', !/ramp|kerb/i.test(t.replace(/Unknown for both:[^\n]*/, '')));
     // D — live information it doesn't have
     const before = await a.evaluate(() => window.__said.length);
     t = await send('Is the lift working?');
@@ -280,21 +276,39 @@ async function pick(page, which, query, how = 'keyboard') {
     await a.waitForTimeout(800); // and give a duplicate time to show up
     ok('Ask F: a typed reply is announced exactly once', (await heard()) === 1, String(await heard()));
     ok('Ask F: focus stays in the message field after typing', await a.evaluate(() => document.activeElement.id === 'ask-input'));
-    // E — recovery: choose the staircase to avoid
+    // A question about something the data can't answer gets a "no data" reply, not "I didn't understand"
+    t = await send('Are there any accessible entrances?');
+    ok('Ask: entrance question says Pathway has no entrance data (and doesn’t claim one)', /no data on accessible entrances/.test(t) && !/didn’t understand/.test(t), t.slice(0, 160));
+    // C — an unexpected barrier: choose the staircase to avoid
     if (cardLabels.includes('Standard walking route')) {
-      if (await hasAction('Select standard')) await choose('Select standard'); else { await send('Show me the routes'); await a.click('.tabbar [data-page=ask]'); }
-      if (!/Standard walking route \([^)]*selected/.test(await replies().last().innerText())) { await send('Which route should I take?'); if (await hasAction('Select standard')) await choose('Select standard'); }
-      t = await send('I can’t use this staircase');
+      const std = cardLabels.indexOf('Standard walking route');
+      if (!(await a.evaluate(i => window.__pathway.state.selected === i, std))) { await send('Show the route options'); await a.click('.route-card >> nth=' + std); await a.click('.tabbar [data-page=ask]'); }
+      t = await send('I can’t take this staircase');
       const opts = await a.locator('#ask-log .msg-actions button', {hasText: 'Stairs at step'}).count();
-      ok('Ask E: lists the staircases on the route to choose from (nothing changes yet)', opts > 0 && await hasAction('Keep this route'), t.slice(0, 120));
+      ok('Ask C: lists the staircases on the route to choose from (nothing changes yet)', opts > 0 && await hasAction('Keep this route') || /don’t list any stairs/.test(t), t.slice(0, 120));
       if (opts) {
         t = await choose('Stairs at step');
-        ok('Ask E: recalculates and reports honestly what changed', /Pathway can’t confirm the new route is accessible/.test(t) && /(fewer than before|still has)/.test(t) && await hasAction('Stop avoiding it'), t.slice(0, 200));
+        ok('Ask C: recalculates and reports honestly what changed', /Pathway can’t confirm the new route is accessible/.test(t) && /(fewer than before|still has)/.test(t) && await hasAction('Stop avoiding it'), t.slice(0, 200));
+        await choose('Stop avoiding it');
       }
-    } else ok('Ask E: (only one route returned; avoid flow covered by unit tests)', true);
-    // G — unsupported
+    } else ok('Ask C: (only one route returned; avoid flow covered by unit tests)', true);
+    // F — changing your mind, then undo
+    await send('avoid stairs');
+    t = await send('Actually stairs are fine');
+    ok('Ask F: “stairs are fine” turns Avoid stairs off', /Turned off/.test(t) && await a.evaluate(() => !window.__pathway.state.prefs.avoidstairs), t.slice(0, 120));
+    t = await send('undo');
+    ok('Ask F: typing “undo” restores the setting', /restored/.test(t) && await a.evaluate(() => !!window.__pathway.state.prefs.avoidstairs), t.slice(0, 120));
+    t = await send('I don’t use a wheelchair');
+    ok('Ask F: “I don’t use a wheelchair” never turns wheelchair settings on', await a.evaluate(() => !window.__pathway.state.access.wheelchair && !window.__pathway.state.prefs.stepfree), t.slice(0, 120));
+    // E — unsupported, then again: a different, shorter reply pointing to the planner; the route is kept
+    const routesBefore = await a.locator('.route-card').count();
     t = await send('Book me a taxi');
-    ok('Ask G: unsupported requests are named as such, with alternatives', /didn’t understand/.test(t) && await hasAction('Use the planner instead'));
+    ok('Ask E: an unsupported request is named as such, with alternatives', /can’t book or order anything/.test(t) && await hasAction('Open the planner'), t.slice(0, 120));
+    const t2 = await send('Order me some food');
+    ok('Ask E: asking again doesn’t repeat the same message, and suggests the planner', t2 !== t && /planner might be quicker/.test(t2) && await hasAction('Use the planner'), t2.slice(0, 160));
+    t = await send('What is the capital of France');
+    ok('Ask E: something it can’t match says so plainly (no guessing)', /(didn’t understand|can’t match)/.test(t), t.slice(0, 120));
+    ok('Ask E: the route is still there after unsupported requests', (await a.locator('.route-card').count()) === routesBefore);
     // F — semantics and keyboard
     ok('Ask F: message field has a visible label; log is a list with who-said-what on every message', await a.evaluate(() => {
       const i = document.getElementById('ask-input'), log = document.getElementById('ask-log');
@@ -321,12 +335,18 @@ async function pick(page, which, query, how = 'keyboard') {
     const kp = await kctx.newPage(); await kp.goto(URL_, {waitUntil: 'networkidle'});
     await kp.locator('.tabbar [data-page=ask]').focus(); await kp.keyboard.press('Enter'); await kp.waitForSelector('#ask-log .msg-pathway');
     ok('Ask (keyboard): opening the tab moves focus to its heading', await kp.evaluate(() => document.activeElement.id === 'ask-heading'));
-    await kp.locator('#ask-input').focus(); await kp.keyboard.type('Orchard MRT to Paragon'); await kp.keyboard.press('Tab');
+    // B — an ambiguous place: asks which one, offering the matches as buttons, instead of guessing
+    await kp.locator('#ask-input').focus(); await kp.keyboard.type('Raffles to Paragon'); await kp.keyboard.press('Tab');
     ok('Ask (keyboard): Tab goes from the message field to Send', await kp.evaluate(() => document.activeElement.id === 'ask-send'));
     await kp.keyboard.press('Enter'); await kp.waitForSelector('#ask-log .msg-actions button', {timeout: 30000});
+    const bt = await kp.locator('#ask-log .msg-pathway').last().innerText();
+    const opts = await kp.locator('#ask-log .msg-actions button').allInnerTexts();
+    ok('Ask B: an ambiguous place gets a question with the matching places, not a guess', /did you mean by “raffles”/.test(bt) && opts.some(o => /Raffles City/.test(o)) && opts.some(o => /Raffles Place/.test(o)) && (await kp.locator('.route-card').count()) === 0, JSON.stringify(opts));
     ok('Ask (desktop): the map stays visible beside the conversation', await kp.evaluate(() => { const m = document.getElementById('map').getBoundingClientRect(); return m.width > 500 && m.left >= 300; }));
-    await kp.locator('#ask-log .msg-actions button', {hasText: 'Find and compare routes'}).click();
-    await kp.waitForFunction(() => /Here (are|is)/.test([...document.querySelectorAll('#ask-log .msg-pathway')].pop().innerText), null, {timeout: 90000});
+    await kp.locator('#ask-log .msg-actions button', {hasText: 'Raffles City'}).click();
+    await kp.waitForFunction(() => document.querySelectorAll('#ask-log .msg-pathway:last-child button.route-pick, #ask-log li:last-child button.route-pick').length > 0 || /routing service/.test([...document.querySelectorAll('#ask-log .msg-pathway')].pop().innerText), null, {timeout: 90000});
+    ok('Ask B: after choosing, routes are found from the chosen place', (await kp.inputValue('#start-search')) === 'Raffles City');
+    ok('Ask (desktop): reply bubbles stay a readable width', await kp.evaluate(() => Math.max(...[...document.querySelectorAll('#ask-log .msg-pathway')].map(m => m.getBoundingClientRect().width)) <= 720));
     await kp.waitForTimeout(800);
     await kp.screenshot({path: path.join(OUT, 'ask-desktop.png')});
     await kctx.close();
