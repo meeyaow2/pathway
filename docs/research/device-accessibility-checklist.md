@@ -45,6 +45,25 @@ Use the same route each time so results are comparable: **Orchard MRT Station â†
 | F11 | Error: search for "zzzz" and then for a place outside Singapore | Errors are announced and say what to do next. |
 | F12 | Report a barrier (demo) | The dialog traps focus, returns focus on close, and validation errors are announced. |
 
+## Ask Pathway
+
+Run these on every platform below, after the main flow, with the same AT. Start from a fresh session (private window, or clear Pathway's data).
+
+| # | Step | What "Pass" means |
+|---|---|---|
+| AP1 | Open the Ask tab | Focus moves to the "Ask Pathway" heading; the welcome message and the message field are reachable in order. |
+| AP2 | Type "Orchard MRT to Paragon, I can't walk far" and send (try dictation too) | The reply is announced **once**; focus stays in the field; the field isn't hidden by the on-screen keyboard, and the latest reply can be reached without closing the keyboard. |
+| AP3 | Hear or read the route cards in the reply | Each card is a button whose name includes the route, time, distance and recorded stairs; the selected card's state is announced. |
+| AP4 | Choose the other route card | The selection is announced; focus moves to the new reply; the planner shows the same route when you switch to Plan. Older cards are no longer buttons. |
+| AP5 | Ask "Is it step-free?" | The reply says Pathway can't confirm it, gives recorded stair counts, and is announced once. |
+| AP6 | Send "Raffles" | A clarifying question with answer buttons; the buttons are reachable straight after the question. |
+| AP7 | Send "avoid stairs", then "Actually I don't mind stairs", then "undo" | Each change is announced in words; after undo, Avoid stairs is on again; Undo is the last button. |
+| AP8 | Send "Book me a taxi" twice | Two different replies, each announced once; the route is still in the planner. |
+| AP9 | Turn on Audio mode, then use Ask | The conversation is in the single column; nothing is spoken twice by Pathway's voice and the screen reader. |
+| AP10 | Large text, zoom at 200 %, and high contrast | No sideways scrolling; replies, cards and the message field stay readable and reachable. |
+| AP11 | Voice control (iOS Voice Control, Android Voice Access) | Route cards and reply buttons can be activated by their visible names. |
+| AP12 | Switch access (if available) | The field, Send, cards and reply buttons can be reached in a reasonable number of steps. |
+
 ## iPhone
 
 | # | Check | Notes |
@@ -90,4 +109,5 @@ Use the same route each time so results are comparable: **Orchard MRT Station â†
 
 - File each Fail or Partial as an issue with the device, AT, steps and output.
 - Fix a Fail in F1â€“F5 or F9 before running participant sessions with that AT.
+- Fix a Fail in AP1â€“AP5 before running Scenario F with that AT.
 - Re-run the failed checks after the fix, and record the new result in a new run file. Don't edit the old one.

@@ -185,11 +185,15 @@ These are **design hypotheses or unvalidated needs**, not findings. They extend 
 - **A7** (trade-offs are meaningful): Ask now states them in a sentence. Untested.
 - **A8, A10** (understandable for different needs; not overwhelming): replies are shorter, but a route reply still runs past the phone half sheet.
 - **A4, A14** (works with VoiceOver and TalkBack; Audio Mode timing): no device testing was done for Ask.
-- **New, Ask-specific:**
-  - people know what to type, or find the examples enough
-  - people phrase needs in ways the rules cover (the patterns come from the brief and desk research, not from people)
-  - people prefer typing a sentence to tapping settings, or the opposite, for their needs
-  - people notice that settings only choose between two routes
+- **New, Ask-specific (now A20–A25 in the register):**
+  - **A20:** people understand it follows fixed rules and knows no more than the planner
+  - **A21:** people phrase needs in ways the rules cover (the patterns come from the brief and desk research, not from people), or recover when they don't
+  - **A22:** people read "Turned on Avoid stairs" as a setting that chooses between two routes, not as a promise about the route
+  - **A23:** for some people, typing a sentence is easier than tapping settings
+  - **A24:** it works with screen readers, magnifiers and the on-screen keyboard
+  - **A25:** clarifying questions and "can't help" replies help people recover
+
+These are tested by the optional [Scenario F](research/session-guide.md#scenario-f--ask-pathway-optional-any-participant) in the Phase 5 sessions and by the [Ask section of the device checklist](research/device-accessibility-checklist.md#ask-pathway). The messages people type in Scenario F, recorded with consent, are also the evaluation set any future language-model decision would need.
 
 | Kind of statement | Examples in this document |
 |---|---|
@@ -217,7 +221,7 @@ There's no Pathway server and no AI service. Messages stay in the page and are c
 - No testing with VoiceOver on iOS or TalkBack on Android on real devices, and no test of the on-screen keyboard on a real phone (the emulator doesn't open one).
 - No checks of how real people phrase requests.
 
-Passing automated checks isn't evidence that the conversation is accessible or useful. The [Phase 5 research plan](research/research-plan.md) applies: add Ask Pathway to its tasks before making any claim.
+Passing automated checks isn't evidence that the conversation is accessible or useful. Ask Pathway is now part of the [Phase 5 research plan](research/research-plan.md) (goal 7, Scenario F); no claim should be made until those sessions have run.
 
 ## Performance
 
