@@ -1,7 +1,7 @@
 # Session guide: interview and usability tasks
 
 For round 1 moderated sessions (45–60 min). Read [research-plan.md](research-plan.md) first. Choose tasks to fit the
-participant: usually the warm-up, **one** of Scenarios A to C that matches their experience, then D, then F and/or E. Don't run
+participant: usually the warm-up, **one** of Scenarios A to C that matches their experience, then D, then F and/or E. For alternate participants, run F before their A–C scenario instead (see the research plan); note the order. Don't run
 every scenario with everyone. Scenario F (Ask Pathway) is optional; see the [research plan](research-plan.md#method) for order and timing.
 
 **These tasks are simulations at a desk. A participant succeeding at them is not evidence that a route is accessible,
@@ -149,8 +149,9 @@ Then:
 - Clear Pathway's saved data (or use a private window), so settings from earlier tasks don't carry over. Note anything left on.
 - Don't suggest wording. The examples on screen are part of the product; whether people use them is a finding. Don't say "chat", "AI" or "assistant"; call it "the Ask tab" only if they can't find it after about a minute.
 - Ask them to use a place they're comfortable sharing, not their home address.
+- If F comes first, suggest the trip from the A–C scenario you'll run next.
 
-> *"There's another way to plan in Pathway, called Ask. Use it to plan a trip of your choice, or the one from earlier, and tell it anything about how you get around that you'd want it to know."*
+> *"There's another way to plan in Pathway, called Ask. Use it to plan a trip of your choice, or the trip from the next/previous task, and tell it anything about how you get around that you'd want it to know."*
 
 Then, in turn:
 1. *"Is there anything you'd want to ask about the route? Ask Pathway, the way you'd normally ask."*

@@ -57,7 +57,7 @@ Run these on every platform below, after the main flow, with the same AT. Start 
 | AP4 | Choose the other route card | The selection is announced; focus moves to the new reply; the planner shows the same route when you switch to Plan. Older cards are no longer buttons. |
 | AP5 | Ask "Is it step-free?" | The reply says Pathway can't confirm it, gives recorded stair counts, and is announced once. |
 | AP6 | Send "Raffles" | A clarifying question with answer buttons; the buttons are reachable straight after the question. |
-| AP7 | Send "Actually I don't mind stairs", then "undo" | Each change is announced in words; Undo is reachable and is the last button. |
+| AP7 | Send "avoid stairs", then "Actually I don't mind stairs", then "undo" | Each change is announced in words; after undo, Avoid stairs is on again; Undo is the last button. |
 | AP8 | Send "Book me a taxi" twice | Two different replies, each announced once; the route is still in the planner. |
 | AP9 | Turn on Audio mode, then use Ask | The conversation is in the single column; nothing is spoken twice by Pathway's voice and the screen reader. |
 | AP10 | Large text, zoom at 200 %, and high contrast | No sideways scrolling; replies, cards and the message field stay readable and reachable. |
@@ -109,4 +109,5 @@ Run these on every platform below, after the main flow, with the same AT. Start 
 
 - File each Fail or Partial as an issue with the device, AT, steps and output.
 - Fix a Fail in F1–F5 or F9 before running participant sessions with that AT.
+- Fix a Fail in AP1–AP5 before running Scenario F with that AT.
 - Re-run the failed checks after the fix, and record the new result in a new run file. Don't edit the old one.
