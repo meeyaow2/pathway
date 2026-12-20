@@ -1,8 +1,8 @@
 # Session guide: interview and usability tasks
 
 For round 1 moderated sessions (45–60 min). Read [research-plan.md](research-plan.md) first. Choose tasks to fit the
-participant: usually the warm-up, **one** of Scenarios A to C that matches their experience, then D and E. Don't run
-every scenario with everyone.
+participant: usually the warm-up, **one** of Scenarios A to C that matches their experience, then D, then F and/or E. Don't run
+every scenario with everyone. Scenario F (Ask Pathway) is optional; see the [research plan](research-plan.md#method) for order and timing.
 
 **These tasks are simulations at a desk. A participant succeeding at them is not evidence that a route is accessible,
 or that Pathway is safe to rely on.**
@@ -140,6 +140,36 @@ Then:
 - Does search find their places? Note every query and the result picked (A17).
 - Which features do they discover naturally, and which do they ignore?
 - Signs of overload: hesitation, scrolling back and forth, re-reading, or ignoring whole sections (A10).
+
+## Scenario F — Ask Pathway (optional, any participant)
+
+**Goal:** find out whether people can plan and ask about a route in their own words, whether they understand what the conversation changed and what it knows, and whether they'd use it instead of the planner. Tests A20–A25.
+
+**Before you start:**
+- Clear Pathway's saved data (or use a private window), so settings from earlier tasks don't carry over. Note anything left on.
+- Don't suggest wording. The examples on screen are part of the product; whether people use them is a finding. Don't say "chat", "AI" or "assistant"; call it "the Ask tab" only if they can't find it after about a minute.
+- Ask them to use a place they're comfortable sharing, not their home address.
+
+> *"There's another way to plan in Pathway, called Ask. Use it to plan a trip of your choice, or the one from earlier, and tell it anything about how you get around that you'd want it to know."*
+
+Then, in turn:
+1. *"Is there anything you'd want to ask about the route? Ask Pathway, the way you'd normally ask."*
+2. *"Imagine you've changed your mind about one of the things you told it. Change it."*
+3. **Explain-back** (use exactly as written):
+   - *"What did Pathway change when you told it about your needs?"* (A22)
+   - *"What do you think Ask knows about this route that the planner doesn't?"* (A20)
+   - *"How do you think it works out its answers?"* (A20)
+4. *"Next time, would you use this, the planner, or neither? Why?"* (A23)
+
+**Observe and record:**
+- Every message, verbatim, and what Pathway did: understood as meant, misread, asked to clarify, or not understood (A21). Put personal places in brackets as placeholders.
+- After a question or a "can't help" reply: did they answer, rephrase, switch to the planner, or stop? (A25)
+- Do they notice the settings line and the note at the end of the reply? Do they choose a route card, or go back to the map?
+- Effort: typing, corrections, dictation, scrolling to see the reply (A23, A24).
+- **Screen-reader and magnifier users:** is each reply read once? Can they find and choose a route card? Does the keyboard hide the message field or the latest reply? Note the screen reader's output where you can (A24).
+- Any sign they think it knows more than the route cards, or that a setting made the route stair-free. **One instance is enough to act on** (A20, A22).
+
+**Success:** plans a route or gets an answer they wanted, and describes accurately what Pathway changed and what it knows.
 
 ## Wrap-up (5–10 min)
 

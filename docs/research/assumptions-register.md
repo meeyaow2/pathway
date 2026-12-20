@@ -1,6 +1,7 @@
 # Assumptions register
 
 **Status on 17 December 2026: every entry below is an assumption. None has been tested with disabled people.**
+A20–A25 were added on 20 December 2026 for [Ask Pathway](../ask-pathway.md), the experimental text conversation added in Phase 6. They are assumptions too.
 Pathway's design came from personal observation, desk research and the designer's judgement. This register makes those
 beliefs explicit so they can be tested, and so nobody (including future me) mistakes them for established user needs.
 
@@ -41,6 +42,12 @@ they'd likely notice; **Low** = friction or wasted effort.
 | A17 | People find places by name or postal code, and station results first help | Everyone | Medium | Scenario E |
 | A18 | Local-only demo reports are understood as not shared | Everyone | Low | Scenario D |
 | A19 | The experimental sign reader's uncertainty is understood | Blind and low-vision people | Medium | Optional task |
+| A20 | People understand Ask Pathway follows fixed rules and knows no more than the planner | Everyone | High | Scenario F explain-back |
+| A21 | People phrase requests in ways Ask Pathway recognises, or recover when it doesn't | Everyone | Medium | Scenario F (messages recorded verbatim) |
+| A22 | "Turned on Avoid stairs" is read as a setting that chooses between two routes, not as a promise about the route | Wheelchair and mobility-aid users | High | Scenario F explain-back |
+| A23 | For some people, describing needs in a sentence is easier than setting them in the planner | Everyone, especially motor and cognitive needs | Medium | Scenario F comparison question |
+| A24 | The conversation works with screen readers, magnifiers and the on-screen keyboard | Blind and low-vision people; switch and voice-control users | High | Device checklist (Ask section); Scenario F |
+| A25 | Clarifying questions and "can't help" replies help people recover rather than frustrate them | Everyone, especially cognitive needs | Medium | Scenario F |
 
 ## Entries
 
@@ -166,9 +173,59 @@ they'd likely notice; **Low** = friction or wasted effort.
 ### A19. The sign reader's uncertainty is understood
 - **Group:** blind and low-vision people. **Evidence:** results are framed as possibly wrong; on-device processing is tested. **Risk — Medium.** **Validate:** an optional task with printed signs at a desk, never on the street.
 
+### A20. People understand that Ask Pathway follows fixed rules and knows no more than the planner
+- **Group:** everyone.
+- **Why it matters:** a conversation can feel like an assistant that knows things. If people think it checks places or has live information, they may trust its replies more than the route cards.
+- **Current evidence:** design rationale and copy. The intro, help reply and "not understood" reply say it follows fixed rules and isn't an AI chatbot; every route reply ends with the data caveat. Automated tests check that no reply calls a route step-free, safe or verified.
+- **Unknown:** whether people read the intro; what they think it knows after a few replies.
+- **Risk if wrong — High.**
+- **How to validate:** Scenario F explain-back: *"What do you think Ask Pathway knows about this route that the planner doesn't?"* and *"How do you think it works out its answers?"* Support = they describe it as using the same route information. Refute = anyone says it checks places, knows lift status, or "is AI that understands".
+
+### A21. People phrase requests in ways Ask Pathway recognises, or recover when it doesn't
+- **Group:** everyone.
+- **Why it matters:** the rules were written from the Phase 6 brief and desk research, not from how people talk. Every miss costs effort, and repeated misses may push people away from a feature built for them.
+- **Current evidence:** automated tests only: 26 unit tests of the parser, including the brief's sentences, negations, typos and multiple needs. Known misses are listed in [ask-pathway.md](../ask-pathway.md#supported-and-unsupported-examples).
+- **Unknown:** how people actually word journeys and needs, including Singlish, other languages and long messages.
+- **Risk if wrong — Medium.**
+- **How to validate:** in Scenario F, record every message verbatim (with consent; codes only, no home addresses) and what Pathway did with it. Count *understood as meant*, *misread*, *asked to clarify* and *not understood*. These messages also become the evaluation set for any future decision about a language model (see [phase-6-feasibility.md](phase-6-feasibility.md#what-would-justify-going-ahead)).
+
+### A22. "Turned on Avoid stairs" is read as a setting, not as a promise about the route
+- **Group:** wheelchair and mobility-aid users; people with limited mobility.
+- **Why it matters:** Pathway always calculates two routes, and most settings only choose between them. "Turned on Avoid stairs" next to a route card could be read as "this route has no stairs" (related to A2 and A11).
+- **Current evidence:** design rationale and copy. The reply ends with "These settings choose which of Pathway's two routes to suggest; they don't find new routes or make a route verified."
+- **Unknown:** whether that note is read, and whether it's understood.
+- **Risk if wrong — High.**
+- **How to validate:** after a need is set in Scenario F, ask *"What did Pathway change when you said that?"* Support = they describe a choice between routes or a setting. Refute = anyone says the route now has no stairs, or that Pathway searched for a stair-free route.
+
+### A23. For some people, describing needs in a sentence is easier than setting them in the planner
+- **Group:** everyone, especially people with motor or cognitive access needs.
+- **Why it matters:** this is the reason Ask Pathway exists. An automated count (`tests/ask-compare.js`) found 2 taps and 54 typed characters against the planner's 7 taps and 18 characters for the same task: fewer taps, more typing. For some people more typing is harder.
+- **Current evidence:** automated count only.
+- **Unknown:** which path people choose, which they finish, and whether the answer depends on their access needs or their device.
+- **Risk if wrong — Medium:** the feature adds complexity without helping anyone.
+- **How to validate:** Scenario F comparison question, *"Next time, would you use the conversation, the planner, or neither? Why?"*, plus observed effort (taps, typing, corrections, dictation use). Vary the order: half the participants try the planner first. Refute = nobody prefers the conversation, or it's slower for the people it was meant to help.
+
+### A24. The conversation works with screen readers, magnifiers and the on-screen keyboard
+- **Group:** blind and low-vision people; switch and voice-control users.
+- **Why it matters:** a conversation that announces twice, hides the field behind the keyboard or loses focus is worse than the planner.
+- **Current evidence:** automated tests. Each reply is announced once through the live region; focus stays in the field after typing; route cards have `aria-pressed`; axe passes at five sizes and in Audio Mode. **No VoiceOver, TalkBack, magnifier, switch or voice-control testing, and no test with a real on-screen keyboard.**
+- **Unknown:** how long replies sound; whether route cards are easy to find and choose; whether the keyboard hides the latest reply on real phones.
+- **Risk if wrong — High.**
+- **How to validate:** the Ask section of the [device checklist](device-accessibility-checklist.md#ask-pathway) first, then Scenario F with screen-reader and magnifier users.
+
+### A25. Clarifying questions and "can't help" replies help people recover
+- **Group:** everyone, especially people with cognitive or learning disabilities.
+- **Why it matters:** questions add turns, and refusals can feel like failure. Phase 6 replaced one generic reply with five kinds, plus answer buttons.
+- **Current evidence:** design rationale; automated tests check the replies differ and offer a way on.
+- **Unknown:** whether people understand the question, use the buttons, or give up.
+- **Risk if wrong — Medium.**
+- **How to validate:** in Scenario F, note each clarifying or "can't help" reply and what the person did next: answered, rephrased, switched to the planner, or stopped.
+
 ## What would change the product
 
 Findings that would justify redesign, once observed in sessions (not before):
 - Any participant reads a wheelchair-profile route or "No stairs recorded" as verified step-free (A2, A11). Change the wording and presentation before anything else.
 - Screen-reader users can't complete planning unaided (A4). Fix that before any new feature.
 - People name decisive information Pathway doesn't have (A1, A7). Record it as a data need, not a UI change.
+- Any participant thinks Ask Pathway knows more than the route cards, or reads "Turned on Avoid stairs" as a promise that the route has no stairs (A20, A22). Change the wording, or remove the feature, before widening it.
+- Ask Pathway misreads a need in a way that changes the suggested route without the person noticing (A21). Fix the rule and add a regression test before the next session.

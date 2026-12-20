@@ -16,7 +16,8 @@ repository**: they contain participant data. Only anonymised findings go in the 
 | Access arrangements made | (interpreter, companion, breaks…) |
 | How they describe their travel needs (their words, only what they chose to share) | |
 | Pathway settings at start | (fresh / Audio mode on / preferences set) |
-| Scenarios run | A / B / C / D / E |
+| Scenarios run | A / B / C / D / E / F |
+| Order (if F was run) | (Ask first / planner first) |
 
 ## Warm-up: current practice
 
@@ -51,7 +52,19 @@ Use one block per task. Keep observation (what happened) separate from interpret
 - "No stairs recorded" means:
 - Official vs Map data:
 
-**Assumptions touched:** (A1 … A19) supports / contradicts / unclear:
+**Ask Pathway messages (Scenario F only):** one row per message. Replace personal places with [place].
+
+| # | Message (verbatim) | What Pathway did (understood / misread / asked / not understood) | What they did next |
+|---|---|---|---|
+| 1 | | | |
+
+**Ask Pathway explain-back (verbatim or close paraphrase):**
+- What Pathway changed:
+- What Ask knows that the planner doesn't:
+- How it works out its answers:
+- Conversation, planner or neither next time, and why:
+
+**Assumptions touched:** (A1 … A25) supports / contradicts / unclear:
 -
 
 **My interpretation (separate from the above):**

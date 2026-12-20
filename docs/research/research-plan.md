@@ -4,6 +4,7 @@ A lightweight plan for an independent project with no research team, no budget l
 and a small participant pool. It is meant to be run by one person, with an optional note-taker.
 
 **Status (17 December 2026): planned, not started. No sessions have taken place.**
+**Updated 20 December 2026:** Ask Pathway, the experimental text conversation added in Phase 6, is now part of the plan (goal 7, Scenario F, assumptions A20–A25).
 
 ## Stance
 
@@ -22,6 +23,7 @@ and a small participant pool. It is meant to be run by one person, with an optio
 | 4. Do interaction patterns work with assistive technology? | Can screen-reader and magnifier users find, operate and understand each step? | A4, A14 |
 | 5. Do the existing features address meaningful problems? | Which features do participants find valuable, ignore, or distrust? Exit choice, recovery, Audio mode, reports. | A3, A9, A18, A19 |
 | 6. What's missing? | What information or support would they need that Pathway doesn't give? | A1, A7, A12 |
+| 7. Does Ask Pathway help, and is it understood? | Can participants plan and ask about a route in their own words? Do they understand what it changed and what it knows? Would they use it instead of the planner? | A20, A21, A22, A23, A24, A25 |
 
 ## Method
 
@@ -32,9 +34,11 @@ and a small participant pool. It is meant to be run by one person, with an optio
 - Think-aloud is optional. Screen-reader users often can't talk over their screen reader; ask them to pause and comment instead.
 - Recording only with explicit consent, and audio-only or notes-only on request.
 
+**Ask Pathway in round 1.** Run [Scenario F](session-guide.md#scenario-f--ask-pathway-optional-any-participant) in about 10 minutes, after Scenario D, in place of or before Scenario E. Keep the session within 60 minutes: drop E or F rather than rushing. Alternate the order: for half the participants, the first planning task of the session (A, B or C) is done with Ask Pathway and the other path follows. Note the order in the observation notes, because the second path always benefits from the first.
+
 **Round 2 (later, only if round 1 supports it): accompanied field walks (2–4 people).**
 - On a short route the participant already knows and chooses. They use their usual navigation methods; Pathway runs alongside for comparison.
-- Follow the safety protocol in [singapore-journey-review.md](singapore-journey-review.md#field-testing-checklist).
+- Follow the safety protocol in [singapore-journey-review.md](singapore-journey-review.md#part-2--field-testing-checklist).
 
 **Before any participant:** run the [device accessibility checklist](device-accessibility-checklist.md) yourself, and fix blockers first. It would waste participants' time to discover a broken combobox in a session.
 
@@ -83,6 +87,7 @@ Ask in advance, and act on the answers (see [participant-materials.md](participa
 - Informed, voluntary consent before the session (see [participant-materials.md](participant-materials.md)). Participants can stop or withdraw at any time without giving a reason, and still be paid.
 - Collect the minimum personal data. Use participant codes (P1, P2…) in notes, and keep the code-to-name key separately.
 - Handle personal data in line with Singapore's Personal Data Protection Act (PDPA): say what's collected and why, use it only for that, store it securely, and delete recordings once notes are checked (suggested: within 30 days). Delete contact details at the end of the project unless people ask to hear about future rounds.
+- In Scenario F, ask participants to use a place they're comfortable sharing, not their home address. Typed messages are noted with the participant code only.
 - Quotes are used only with permission and without identifying details. A portfolio or public write-up uses paraphrases or quotes the participant has approved.
 - This project has no institutional ethics review. If the findings will be published beyond a portfolio, or if sessions involve anyone who can't consent for themselves, seek advice first.
 - Safety: no real journeys relying on Pathway (round 1 is desk-based). Round 2 walks follow the field protocol, including heat and rain, stopping rules and a companion.
@@ -96,6 +101,13 @@ For each task:
 - **Ease:** a single question after each task, such as "How easy or difficult was that?" on a 1–7 scale, offered verbally.
 - **Confidence:** "How confident would you be using this information to plan a real trip?" Their answer is the data; don't treat it as a score.
 - Time is recorded but not compared across participants. Assistive technology and pace differ legitimately.
+
+For Ask Pathway (Scenario F), also record:
+- **Every message, verbatim**, and what Pathway did with it: *understood as meant*, *misread*, *asked to clarify* or *not understood*. Replace any home address or personal place with a placeholder in the notes.
+- **Recoveries:** after a clarifying or "can't help" reply, did they answer, rephrase, switch to the planner or stop?
+- **Explain-back** on what changed and what Ask Pathway knows (A20, A22).
+- **Effort:** taps, typing, corrections, and whether they used dictation. Don't count characters live; note what was hard.
+- **Preference** between the conversation and the planner, and why (A23).
 
 ## Analysis
 
@@ -116,7 +128,7 @@ For each task:
 
 | Week | Work |
 |---|---|
-| 1 | Device checklist on real phones; fix blockers. Pilot the session guide. Reach out to recruitment channels. |
+| 1 | Device checklist on real phones, including the Ask Pathway section; fix blockers. Pilot the session guide, including Scenario F. Reach out to recruitment channels. |
 | 2–3 | Schedule and confirm access needs. Check the scenario routes the day before each session, because live map data changes. |
 | 3–4 | Run round 1 sessions; write up each within 24 hours. |
 | 5 | Synthesis; update the assumptions register. |
@@ -125,5 +137,6 @@ For each task:
 ## What this plan will not do
 
 - Prove Pathway is accessible, safe, or suitable for independent navigation.
+- Decide on its own whether Ask Pathway should use a language model. The messages collected in Scenario F are one input to that decision, alongside cost, privacy and the owner's approval (see [phase-6-feasibility.md](phase-6-feasibility.md#should-an-llm-replace-the-rules)).
 - Represent every person in a disability group.
 - Verify routes on the ground (that's the field checklist, separately, and each walk verifies only that walk).
