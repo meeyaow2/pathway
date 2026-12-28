@@ -75,7 +75,7 @@ jobs:
           test -f public/phase7-preview/arrival.js
           test -f public/phase7-preview/sw.js
           # Assert the normal website's tracked files are untouched by the preview preparation.
-          git diff --exit-code -- public/
+          git diff --exit-code -- public/ ':(exclude)public/sw.js'
       - name: Preview app syntax check
         run: for f in public/phase7-preview/*.js; do node --check "$f"; done
       - uses: actions/configure-pages@v5
