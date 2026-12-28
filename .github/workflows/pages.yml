@@ -43,6 +43,41 @@ jobs:
       - uses: actions/checkout@v5
       - name: Stamp the service-worker build ID (new deploy = fresh app cache)
         run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/" public/sw.js
+      # Isolated phone-test preview: pin an unmerged Phase 7 PR commit; never copy it over the live app.
+      - name: Checkout reviewed Phase 7 preview commit
+        uses: actions/checkout@v5
+        with:
+          ref: bc85c0094e4c3c45c156f63f761a5279357a8ff0
+          path: phase7-src
+          persist-credentials: false
+      - name: Prepare separate Phase 7 preview folder
+        shell: bash
+        run: |
+          mkdir -p public/phase7-preview
+          cp -a phase7-src/public/. public/phase7-preview/
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path('public/phase7-preview')
+          # Both apps share one GitHub Pages origin; keep preview data and cache names distinct.
+          for path in root.glob('*.js'):
+              data = path.read_text()
+              data = data.replace('pathway-v3', 'pathway-preview-v3').replace('pathway-v2', 'pathway-preview-v2')
+              data = data.replace("'pathway-shell-", "'pathway-preview-shell-")
+              data = data.replace("'pathway-vendor-", "'pathway-preview-vendor-")
+              data = data.replace("'pathway-tiles-", "'pathway-preview-tiles-")
+              path.write_text(data)
+          sw = root / 'sw.js'
+          sw.write_text(sw.read_text().replace('__BUILD__', 'bc85c009'))
+          index = root / 'index.html'
+          index.write_text(index.read_text().replace('<meta name="viewport"', '<meta name="robots" content="noindex,nofollow">\\n<meta name="viewport"', 1))
+          PY
+          test -f public/phase7-preview/index.html
+          test -f public/phase7-preview/arrival.js
+          test -f public/phase7-preview/sw.js
+          # Assert the normal website's tracked files are untouched by the preview preparation.
+          git diff --exit-code -- public/
+      - name: Preview app syntax check
+        run: for f in public/phase7-preview/*.js; do node --check "$f"; done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
