@@ -44,6 +44,8 @@ The conversation and the route are kept in every case.
 
 ### What each setting changes
 
+**Saved or for this journey (Phase 8).** A need said in the conversation changes the preferences for the current journey only. The reply says "For this journey only: your saved preferences haven't changed." and offers **Save for future journeys** before Undo. "Always…", "from now on…" or "save this as my preference" saves straight away. The planner shows the same journey-only change with **Use my saved preferences**. The planner and Ask share one set of preferences; see [personalised planning](personalised-planning.md#ask-pathway).
+
 Pathway always works out exactly two routes: a standard walking route and a wheelchair-profile route (Valhalla's wheelchair costing, which avoids stairs *recorded* in OpenStreetMap). Most settings only choose which of the two to suggest. Replies now say this instead of implying a new search.
 
 | Setting | What it changes | What the reply says |

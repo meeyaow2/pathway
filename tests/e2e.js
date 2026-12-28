@@ -85,15 +85,18 @@ async function pick(page, which, query, how = 'keyboard') {
 
   // Preferences
   await page.locator('#sheet-handle').click(); await page.locator('#sheet-handle').click();
-  await page.locator('[data-access=wheelchair]').click();
-  ok('multi-select needs: wheelchair preset sets step-free prefs', await page.locator('[data-pref=stepfree]').getAttribute('aria-pressed') === 'true' && await page.locator('[data-pref=lifts]').getAttribute('aria-pressed') === 'true');
-  await page.locator('[data-access=lowvision]').click();
-  ok('low-vision preset enlarges text', await page.evaluate(() => getComputedStyle(document.documentElement).fontSize) === '19px');
-  ok('quick needs visible; fine-tuning collapsed by default with a count of what is on', await page.locator('[data-access=wheelchair]').isVisible() && !(await page.locator('#prefs-more').evaluate(d => d.open)) && /route settings? on/.test(await page.locator('#prefs-count').innerText()), await page.locator('#prefs-more > summary').innerText());
-  await page.locator('#prefs-more > summary').click();
-  ok('data-dependent prefs grouped and labelled as not applied', /Not available yet/.test(await page.locator('details[data-group=data] summary').innerText()) && /Not applied yet/.test(await page.locator('details[data-group=data] summary').innerText()) && await page.locator('[data-pref=shelter]').count() === 1);
-  ok('route-changing prefs visible once opened; display/data groups still collapsed', await page.locator('[data-pref=stepfree]').isVisible() && !(await page.locator('details[data-group=display]').evaluate(d => d.open)));
-  await page.locator('[data-access=lowvision]').click(); await page.locator('details[data-group=display] summary').click(); await page.locator('[data-pref=large]').click(); await page.locator('[data-pref=contrast]').click();
+  // Phase 8: a one-line summary above the routes; the editor opens in place with functional shortcuts and checkboxes.
+  ok('preference summary visible, editor closed by default', await page.locator('#prefs-line').isVisible() && await page.locator('#prefs-editor').isHidden() && /Wheelchair-profile route/.test(await page.locator('#prefs-line').innerText()), await page.locator('#prefs-line').innerText());
+  await page.locator('#prefs-change').click();
+  ok('Change opens the editor in place and moves focus into it', await page.locator('#prefs-editor').isVisible() && await page.locator('#prefs-change').getAttribute('aria-expanded') === 'true' && await page.evaluate(() => document.getElementById('prefs-editor').contains(document.activeElement)));
+  await page.locator('[data-shortcut=nosteps]').click();
+  ok('shortcut "Avoid steps, use lifts" turns on step-free preferences', await page.locator('[data-pref=stepfree]').isChecked() && await page.locator('[data-pref=lifts]').isChecked() && await page.locator('[data-pref=avoidstairs]').isChecked());
+  await page.locator('[data-shortcut=see]').click();
+  ok('shortcut "Easier to see" enlarges text', await page.evaluate(() => getComputedStyle(document.documentElement).fontSize) === '19px');
+  ok('needs Pathway can’t check are grouped apart, collapsed and labelled', /can’t check yet/.test(await page.locator('#pref-nodata summary').innerText()) && !(await page.locator('#pref-nodata').evaluate(d => d.open)) && await page.locator('[data-pref=shelter]').isVisible());
+  await page.locator('[data-pref=large]').uncheck(); await page.locator('[data-pref=contrast]').uncheck();
+  await page.locator('#prefs-done').click();
+  ok('Done closes the editor and returns focus to Change; summary lists the new preferences', await page.locator('#prefs-editor').isHidden() && await page.evaluate(() => document.activeElement.id === 'prefs-change') && /Fewer recorded stairs/.test(await page.locator('#prefs-line').innerText()), await page.locator('#prefs-line').innerText());
 
   // Save + saved page + plan again
   await page.locator('#save').click();
@@ -134,7 +137,9 @@ async function pick(page, which, query, how = 'keyboard') {
     ok('A: official station result chosen', /^Orchard MRT Station$/.test(await w.locator('#start-search').inputValue()), await w.locator('#start-search').inputValue());
     await pick(w, 'end', 'Paragon', 'keyboard');
     await w.waitForSelector('.route-card', {timeout: 40000});
-    await w.waitForSelector('#entrances [data-exit]', {timeout: 15000});
+    await w.waitForSelector('#entrances [data-exit-toggle]', {timeout: 15000});
+    ok('A: exits collapsed to the current choice (station centre, not the nearest exit)', /Selected: Station centre/.test(await w.locator('#entrances').innerText()) && await w.locator('#exit-list-start').isHidden());
+    await w.locator('[data-exit-toggle=start]').click();
     const exitsText = await w.locator('#entrances').innerText();
     ok('A: station exits offered with official-data label and access caveat', /Official/.test(exitsText) && /step-free access isn’t in open data/.test(exitsText) && /Exit \d/.test(exitsText));
     await w.locator('#entrances [data-exit^="Exit"]').first().click();
@@ -239,7 +244,7 @@ async function pick(page, which, query, how = 'keyboard') {
 
     // A — several needs in one casual message: journey + "can't walk far" + "avoid stairs" set up the planner and find routes in one step
     let t = await send('I’m at Orchard MRT and I cant walk far, and I want to avoid stairs. How do I get to Paragon?');
-    ok('Ask A: understands the journey and both needs, and finds routes without an extra confirm step', /Avoid stairs/.test(t) && /Shorter distance/.test(t) && (await a.locator('.route-card').count()) > 0, t.slice(0, 200));
+    ok('Ask A: understands the journey and both needs, and finds routes without an extra confirm step', /Avoid recorded stairs/.test(t) && /Shorter walking/.test(t) && /For this journey only/.test(t) && (await a.locator('.route-card').count()) > 0, t.slice(0, 200));
     ok('Ask A: the planner shows the same journey and settings', (await a.inputValue('#start-search')) === 'Orchard MRT Station' && (await a.inputValue('#end-search')) === 'Paragon' &&
       await a.evaluate(() => { const p = window.__pathway.state.prefs; return !!(p.avoidstairs && p.shorter); }));
     ok('Ask A: says the settings choose between two routes and can’t verify step-free', /choose which of Pathway’s two routes/.test(t) && /can’t verify that any route is step-free/.test(t), t.slice(0, 300));
@@ -546,7 +551,7 @@ async function pick(page, which, query, how = 'keyboard') {
     const c = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true, bypassCSP: true});
     const p = await c.newPage(); await p.goto(URL_, {waitUntil: 'networkidle'});
     await p.locator('#sheet-handle').click(); await p.locator('#sheet-handle').click();
-    await p.locator('#prefs-more > summary').click(); await p.locator('details[data-group=display] summary').click(); await p.locator('[data-pref=contrast]').click();
+    await p.locator('#prefs-change').click(); await p.locator('[data-pref=contrast]').check();
     ok('high-contrast mode applies', await p.evaluate(() => document.documentElement.classList.contains('pw-contrast')));
     await p.screenshot({path: path.join(OUT, 'mobile-390-high-contrast.png')});
     await p.addScriptTag({content: axeSrc});

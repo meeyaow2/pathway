@@ -138,10 +138,10 @@ async function handle(q, snap, focus) {
   switch (q.intent) {
     case 'empty': return;
     case 'plan': return plan(q, focus);
-    case 'prefs': return out(merge(await applyPrefs(q.prefs, true), alsoActions(q)));
+    case 'prefs': return out(merge(await applyPrefs(q.prefs, true, q.permanent), alsoActions(q)));
     case 'needs': return out(Ask.needsReply(q.notes));
     case 'compare': {
-      const pre = q.prefs.length ? await applyPrefs(q.prefs, false) : null, s = act.snapshot();
+      const pre = q.prefs.length ? await applyPrefs(q.prefs, false, q.permanent) : null, s = act.snapshot();
       if (!s.routes.length) { conv.awaiting = 'end'; return out(merge(pre, {paras: ['Where are you starting from, and where are you going? For example “Orchard MRT to Paragon”.']})); }
       return out(merge(pre, Ask.compareReply(s)));
     }
@@ -185,10 +185,10 @@ async function handle(q, snap, focus) {
   }
 }
 
-async function applyPrefs(prefs, standalone) {
+async function applyPrefs(prefs, standalone, permanent = false) {
   // A need with its own settings (e.g. a pram) carries them; presets (wheelchair, mobility) are defined by the planner.
   const changes = prefs.map(c => c.need && c.on !== false && Ask.NEEDS[c.need] && Ask.NEEDS[c.need].keys ? {...c, keys: Ask.NEEDS[c.need].keys} : c);
-  const res = act.apply(changes), reply = Ask.prefsReply(res, act.snapshot(), {brief: !standalone});
+  const res = act.apply(changes, {permanent}), reply = Ask.prefsReply(res, act.snapshot(), {brief: !standalone});
   if (res.on.length || res.off.length) conv.lastBefore = res.before;
   if (res.replan) { await working('Recalculating routes with your settings…', () => act.plan()); return merge(reply, Ask.routesReply(act.snapshot(), {lead: 'Updated routes:'})); }
   const s = act.snapshot();
@@ -200,7 +200,7 @@ async function applyPrefs(prefs, standalone) {
 /* Plan: resolve the places, ask which one when a name is ambiguous, confirm before replacing a route, then find routes. */
 async function plan(q, focus) {
   if (Ask.PLACE_WORDS.test(q.to) || Ask.PLACE_WORDS.test(q.from)) return postPathway(Ask.clarifyReply({about: 'saved'}, act.snapshot()), {focus});
-  const lead = q.prefs.length ? await applyPrefs(q.prefs, false) : null;
+  const lead = q.prefs.length ? await applyPrefs(q.prefs, false, q.permanent) : null;
   // A destination typed in the same message as an unclear start ("Raffles to Paragon") waits until the start is chosen.
   if (!q.to && conv.pendingTo) q = {...q, to: conv.pendingTo};
   conv.pendingTo = null;
@@ -295,6 +295,10 @@ async function runAction(a) {
       return findRoutes(focus);
     case 'pref': return postPathway(await applyPrefs([{key: a.arg}], true), {focus});
     case 'undo': conv.lastBefore = null; return undoTo(a.arg, focus);
+    case 'keepprefs': { const keys = act.keepPrefs(); conv.lastBefore = null;
+      return postPathway({paras: [keys.length ? 'Saved. Pathway will use these preferences for future journeys on this device. You can change them under “Your journey preferences” in the planner.' : 'There’s nothing new to save: your saved preferences already match.']}, {focus}); }
+    case 'usesaved': { const r = act.useSaved(); conv.lastBefore = null; if (r.replan) await working('Recalculating routes…', () => act.plan());
+      return postPathway(merge({paras: [r.keys.length ? 'Back to your saved preferences. This journey’s changes are dropped.' : 'You’re already using your saved preferences.']}, r.replan ? Ask.routesReply(act.snapshot(), {lead: 'Updated routes:'}) : {}), {focus}); }
     case 'simpleoff': act.setSimple(false); return postPathway({paras: ['Simpler instructions are off.']}, {focus});
     case 'steps': postPathway({paras: ['Showing all steps in the planner.']}, {silent: true}); return act.steps();
     case 'read': { const d = Ask.directionsReply(s, !!s.prefs.simple); act.read([].concat(d.paras, d.list || []).join(' ')); return; }

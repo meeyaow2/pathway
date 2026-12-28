@@ -207,10 +207,12 @@ test('settings replies say what each setting really changes, and never promise a
   const r = Ask.prefsReply({on: ['avoidstairs', 'shorter'], off: [], needs: [], before: {x: 1}}, snap());
   assert.deepStrictEqual(r.list, ['Avoid stairs: Pathway suggests the option with the fewest stairs recorded in map data.', 'Shorter distance: Pathway suggests the shorter of the two options. It doesn’t search for other routes.']);
   assert.match(r.note, /choose between them\. Route settings don’t make a route verified/);
-  assert.deepStrictEqual(r.actions, [{do: 'undo', arg: {x: 1}, label: 'Undo', primary: false}]);
+  // Phase 8: changes from Ask are for this journey only unless saved; Undo stays last.
+  assert.deepStrictEqual(r.actions, [{do: 'keepprefs', label: 'Save for future journeys', primary: false}, {do: 'undo', arg: {x: 1}, label: 'Undo', primary: false}]);
+  assert.match(r.note, /^For this journey only: your saved preferences haven’t changed\. /);
   const brief = Ask.prefsReply({on: ['avoidstairs', 'shorter'], off: [], needs: [], before: {}}, snap(), {brief: true});
   assert.deepStrictEqual(brief.paras, ['Turned on “Avoid stairs” and “Shorter distance”.']); // one line, so route cards that follow stay in view on a phone
-  assert.strictEqual(brief.note, 'These settings choose which of Pathway’s two routes to suggest; they don’t find new routes or make a route verified.');
+  assert.strictEqual(brief.note, 'For this journey only: your saved preferences haven’t changed. These settings choose which of Pathway’s two routes to suggest; they don’t find new routes or make a route verified.');
   assert.match(Ask.prefsReply({on: ['lifts'], off: [], needs: [], before: {}}, snap()).paras[0], /recalculates the routes/);
   const wOff = Ask.prefsReply({on: [], off: ['stepfree'], needs: [{need: 'wheelchair', on: false}], before: {}}, snap());
   assert.deepStrictEqual(wOff.paras, ['Noted: not a wheelchair user.', 'Turned off: “Step-free where possible”. Pathway won’t use it when suggesting a route.']);
@@ -301,4 +303,13 @@ test('suggestions change once a route exists', () => {
 test('replyText includes a confirmation question after the explanation, so it is spoken and announced too', () => {
   const t = Ask.replyText({paras: ['You already have a route from A to B.'], question: 'Replace it with a route from C to B?'});
   assert.strictEqual(t, 'You already have a route from A to B. Replace it with a route from C to B?');
+});
+
+test('a lasting change is recognised ("always", "from now on") and the reply says it was saved', () => {
+  assert.strictEqual(Ask.parse('I always want to avoid stairs').permanent, true);
+  assert.strictEqual(Ask.parse('From now on avoid stairs').permanent, true);
+  assert.strictEqual(Ask.parse('avoid stairs').permanent, false);
+  const r = Ask.prefsReply({on: ['avoidstairs'], off: [], needs: [], before: {}, permanent: true}, snap());
+  assert.match(r.note, /^Saved for future journeys on this device\./);
+  assert.ok(!r.actions.some(a => a.do === 'keepprefs'), 'nothing to keep: it is already saved');
 });

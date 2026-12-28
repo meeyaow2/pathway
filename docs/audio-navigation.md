@@ -6,7 +6,7 @@
 
 ## Turning it on
 - The **Audio mode** button is in the header: the first control after the two skip links.
-- Choosing the **Blind** quick-setup need also switches audio mode on.
+- Audio mode is switched on only with its own button (or `?mode=audio`). Since Phase 8, no preference or shortcut turns it on for you; the earlier "Blind" quick-setup need did.
 - A link with `?mode=audio` opens straight into it.
 - The setting is remembered on the device.
 

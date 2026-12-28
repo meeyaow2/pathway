@@ -94,8 +94,9 @@ const NO_CLAIM = /\b(accessible entrance is|step-free entrance|you have arrived|
     const c = await useRecordedSearch(await browser.newContext({...devices['Pixel 7']}));
     const p = await c.newPage(); await p.goto(URL_, {waitUntil: 'networkidle'});
     await plan(p, 'Paragon', 'Somerset MRT');
-    await p.waitForSelector('#entrances [data-exit]', {timeout: 15000});
-    await p.locator('#entrances [data-exit^="Exit"]').first().click();
+    await p.waitForSelector('#entrances [data-exit-toggle=end]', {timeout: 15000});
+    await p.locator('[data-exit-toggle=end]').click(); // Phase 8: exits are collapsed behind "Change exit"
+    await p.locator('#exit-list-end [data-exit^="Exit"]').first().click();
     await p.waitForFunction(() => !!(window.__pathway.state.end && window.__pathway.state.end.exit), null, {timeout: 15000});
     await p.waitForSelector('#journey-overview:not(.hidden)', {timeout: 45000});
     await p.waitForTimeout(1500);

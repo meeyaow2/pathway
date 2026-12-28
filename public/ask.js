@@ -50,7 +50,7 @@ function fixTypos(low) {
 }
 
 // What Pathway's route settings actually do. Pathway always works out two routes (standard and wheelchair profile).
-// Only "Prefer lifts" changes how they are calculated; the others choose which of the two to suggest.
+// Only "Use mapped lifts" (prefs key lifts) changes how they are calculated; the others choose which of the two to suggest.
 const EFFECTS = {
   stepfree: {effect: 'choose', text: 'suggests the wheelchair-profile route, which avoids stairs recorded in map data'},
   avoidstairs: {effect: 'choose', text: 'suggests the option with the fewest stairs recorded in map data'},
@@ -261,11 +261,14 @@ const alsoIn = (fixed, primary) => ALSO.filter(a => a.intent !== primary && a.re
 /**
  * @param text  what the person typed or chose
  * @param ctx   {awaiting: 'start'|'end'|null, hasRoute: bool}
- * @returns     {intent, text, from, to, fromGPS, prefs: [{key|need, on}], notes, kinds, topic, term, also, conflicts, what}
+ * @returns     {intent, text, from, to, fromGPS, prefs: [{key|need, on}], permanent, notes, kinds, topic, term, also, conflicts, what}
+ *              permanent: the person asked for a lasting change ("always", "from now on"); otherwise preference
+ *              changes are for this journey only.
  */
 function parse(text, ctx = {}) {
   const raw = normalise(text), low = raw.toLowerCase(), fixed = fixTypos(low);
-  const res = {intent: 'unknown', text: raw, prefs: [], notes: [], from: '', to: '', fromGPS: false, also: []};
+  const res = {intent: 'unknown', text: raw, prefs: [], notes: [], from: '', to: '', fromGPS: false, also: [],
+    permanent: /\b(always|from now on|every time|for all (my )?(journeys|trips|routes)|for future (journeys|trips)|in future|by default|save (this|that|these|it) (as|to) my (preferences?|settings))\b/.test(fixed)};
   let m;
   if (!low) return {...res, intent: 'empty'};
   if (/^(restart|start (over|again)|clear( (the )?(chat|conversation))?|reset|new (chat|conversation))\b/.test(fixed)) return {...res, intent: 'restart'};
@@ -535,6 +538,15 @@ function termReply(id) {
 
 /** What changed after someone described a need, and what each setting really does. res: from the app's apply(). */
 function prefsReply(res, snap, {brief = false} = {}) {
+  const reply = prefsReplyBody(res, snap, {brief});
+  if (!res.on.length && !res.off.length) return reply;
+  // Saved preferences vs this journey: say which, and offer to keep a journey-only change.
+  const scope = res.permanent ? 'Saved for future journeys on this device.' : 'For this journey only: your saved preferences haven’t changed.';
+  reply.note = scope + (reply.note ? ' ' + reply.note : '');
+  if (!res.permanent) reply.actions = [{do: 'keepprefs', label: 'Save for future journeys', primary: false}].concat(reply.actions || []);
+  return reply;
+}
+function prefsReplyBody(res, snap, {brief = false} = {}) {
   const labels = (snap && snap.prefLabels) || {}, name = k => labels[k] || k;
   const needs = (res.needs || []).filter(n => n.on).map(n => NEEDS[n.need] ? NEEDS[n.need].label : n.need);
   const notNeeds = (res.needs || []).filter(n => !n.on).map(n => NEEDS[n.need] ? NEEDS[n.need].label : n.need);

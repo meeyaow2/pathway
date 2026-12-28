@@ -25,11 +25,11 @@ Pathway is designed with a broad range of people in mind, including wheelchair u
 - **One flow, shown as it becomes relevant.** Start with the destination and Pathway asks for a start next, offering your current location. Guidance controls appear when guidance starts, directions and fine-grained preferences are one tap away, and Audio mode keeps everything expanded.
 - **Journey Accessibility Summary.** Every route shows what map data records, from stairs and lifts to road crossings, roads without a footway, underground or indoor sections and unpaved surfaces. Each item carries a confidence label (*Official*, *Map data*, *Report* or *Unknown*), and a plain trade-off line compares the routes. Unknowns such as lift status, kerbs, slopes, covered linkways and seating are listed, never hidden. There's no made-up accessibility score.
 - **Before you go.** A short Journey Preview gathers the trip, the selected route, what map data records, where the route really ends and what isn't known, with arrival details, directions and sources one tap away. If the route ends 30 m from a building's map point, Pathway says so, calls it a straight line, and says the entrance isn't verified. Guidance announces "the end of the mapped route", only with good GPS, and never claims you've reached an entrance.
-- **Choose an MRT exit.** Official LTA exit locations let you start or end at a specific exit. Which exits have lifts isn't in open data, and Pathway says so.
+- **Choose an MRT exit.** Official LTA exit locations let you start or end at a specific exit. Each station shows the current choice (the station centre unless you change it) and a "Change exit" button. Which exits have lifts isn't in open data, and Pathway says so.
 - **Search that keeps working.** Official MRT stations are always searchable. Suggestions back off when the search service is busy, and an explicit search falls back to OpenStreetMap Nominatim.
 - **When something changes.** Reroute from your position, compare options, choose another exit, report a barrier, or **avoid a specific lift, stairs or crossing** and get routes around it.
 - **Understand the journey.** See estimated walking times, distances, route geometry, and directions, with available map observations about stairs, lifts, and crossings.
-- **Personalise the experience.** Explore accessibility preferences and presentation options, including larger text, high contrast, spoken updates, and simplified directions.
+- **Your journey preferences.** Say what would make your journey easier (fewer recorded stairs, mapped lifts, shorter walking, fewer crossings, larger text, spoken updates and more), with optional shortcuts named by what they do. A one-line summary sits above the routes, and each suggestion says which preference it meets, using map-data figures. Preferences are saved only in your browser and choose between the routes Pathway calculates; they never make a route verified. Needs said to Ask Pathway apply to that journey unless you save them.
 - **Plan and follow a journey without the map.** *Audio mode* is built for blind and low-vision people. It hides the map, uses one readable column with large Start, Pause, Repeat and Stop controls, and reads concise updates:
   - route comparisons and upcoming instructions
   - distance to the end of the mapped route, GPS accuracy, possible off-route, and a cautious end-of-route message
@@ -84,6 +84,7 @@ The website source lives in [`public/`](public/), with design and research notes
 | [Usability validation (Phase 5)](docs/research/README.md) | Assumptions register, research plan, participant materials, device and field checklists, Singapore data review, evidence audit |
 | [Phone preview](docs/phone-preview.md) | Testing an unmerged branch on a phone through a temporary HTTPS tunnel, and removing it afterwards |
 | [Journey Preview and arrival](docs/journey-preview.md) | Phase 7: "Before you go", where routes really end, arrival states, entrance-data limits, tests |
+| [Personalised planning (Phase 8)](docs/personalised-planning.md) | Saved journey preferences, what each one really does, storage and migration, exits, suggestions and comparison, measurements |
 | [Ask Pathway](docs/ask-pathway.md) | The experimental rule-based conversation: what it understands, limits, accessibility design, testing |
 | [Phase 6 feasibility](docs/research/phase-6-feasibility.md) | Audit, OpenAI API feasibility, costs and security, future AI architecture, voice input |
 | [OneMap Barrier-Free Access routing](docs/research/onemap-bfa.md) | What SLA's BFA routing offers, access and licensing, and a proposed integration |
@@ -118,6 +119,12 @@ Journey Preview and arrival browser test (Phase 7 scenarios A–G, layouts from 
 
 ```bash
 node tests/e2e-arrival.js
+```
+
+Journey preferences and progressive disclosure test (Phase 8 scenarios A–J, privacy, six widths; optional `AXE_PATH`):
+
+```bash
+node tests/e2e-prefs.js
 ```
 
 Ask Pathway conversation layout test (who's speaking, the composer never covering a reply, scrolling, a simulated on-screen keyboard, large text, high contrast, Audio mode and keyboard use, from 320 to 1440 px; optional `AXE_PATH`):
