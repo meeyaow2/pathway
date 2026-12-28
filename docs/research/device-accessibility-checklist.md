@@ -65,6 +65,7 @@ Run these on every platform below, after the main flow, with the same AT. Start 
 | AP10 | Large text, zoom at 200 %, and high contrast | No sideways scrolling; replies, cards and the message field stay readable and reachable. |
 | AP11 | Voice control (iOS Voice Control, Android Voice Access) | Route cards and reply buttons can be activated by their visible names. |
 | AP12 | Switch access (if available) | The field, Send, cards and reply buttons can be reached in a reasonable number of steps. |
+| AP13 | With a route already planned, send another journey; then scroll up to an older message and send one more | Each message is read as "You…" or "Pathway…" (the label is for screen readers only); the question "Replace it with a route from …?" is read before its buttons; with the keyboard open, the buttons are above the message field. While you're scrolled up, the new reply doesn't pull the conversation down and "Jump to the latest reply" appears. |
 
 ## Arrival (Phase 7)
 

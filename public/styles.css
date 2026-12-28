@@ -478,21 +478,33 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 
 /* Ask Pathway (experimental): a conversation inside the journey panel, beside the map, never over it.
    Messages are plain text blocks; route facts stay in the planner's own route cards. */
-.chat-log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-.msg{border-radius:var(--radius-md);padding:10px 12px;max-width:100%;scroll-margin-top:12px}
-.msg:focus{outline:2px solid var(--color-focus,var(--color-brand));outline-offset:2px}
-.msg-user{align-self:flex-end;background:var(--color-brand-soft);max-width:88%}
-.msg-pathway{background:var(--color-surface);border:1px solid var(--color-border)}
-.msg .who{margin:0 0 2px;font-size:.75rem;font-weight:var(--weight-bold);color:var(--color-text-muted);text-transform:uppercase;letter-spacing:.04em}
+.chat-log{list-style:none;margin:0;padding:0 0 4px;display:flex;flex-direction:column;gap:16px}
+/* Messages: yours on the right in a purple bubble, Pathway's on the left in a neutral bubble with the Pathway mark.
+ * The sender is also named in text for screen readers (.who), so colour and side are never the only cue. */
+.msg{max-width:100%;scroll-margin:12px 0 96px;overflow-wrap:anywhere}
+.msg:focus{outline:none}
+.msg:focus-visible .msg-body,.msg-user:focus-visible{outline:var(--focus-width) solid var(--color-focus);outline-offset:2px}
+.msg-user{align-self:flex-end;max-width:min(85%,30rem);background:var(--color-brand);color:var(--color-text-on-brand);border-radius:18px 18px 4px 18px;padding:10px 14px}
+.msg-pathway{align-self:stretch;display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;align-items:start;max-width:40rem}
+.msg-avatar{width:28px;height:28px;border-radius:50%;background:var(--color-brand-soft);color:var(--color-text-brand);display:grid;place-items:center;margin-top:2px}
+.msg-avatar .icon{width:16px;height:16px}
+.msg-body{min-width:0;background:var(--color-surface-sunken);border-radius:4px 18px 18px 18px;padding:10px 14px}
+/* Consecutive messages from the same sender sit closer together, and only the first shows the Pathway mark. */
+.msg-user + .msg-user,.msg-pathway + .msg-pathway{margin-top:-10px}
+.msg-pathway + .msg-pathway .msg-avatar{visibility:hidden}
+.msg-user + .msg-user{border-top-right-radius:4px}
+.msg-pathway + .msg-pathway .msg-body{border-top-left-radius:4px}
 .msg-text{margin:0}
 .msg-text + .msg-text{margin-top:6px}
+.msg-question{margin-top:10px;font-weight:var(--weight-semibold)}
 .msg-list{margin:6px 0 8px;padding-left:1.25em}
 .msg-list li + li{margin-top:4px}
 .msg-note{margin:8px 0 0}
-.msg-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.msg-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .msg-actions .btn{min-height:var(--tap);text-align:left;white-space:normal;height:auto;padding-top:8px;padding-bottom:8px}
+.msg-actions .btn:not(.primary){background:var(--color-surface)}
 .msg-routes{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
-.route-pick{display:grid;gap:2px;width:100%;text-align:left;padding:8px 12px;border:1px solid var(--color-border-strong,var(--color-border));border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-text);font:inherit;line-height:1.35;min-height:var(--tap)}
+.route-pick{display:grid;gap:2px;width:100%;text-align:left;padding:8px 12px;border:1px solid var(--color-border-strong,var(--color-border));border-radius:var(--radius-md);background:var(--color-surface);color:var(--color-text);font:inherit;line-height:1.35}
 button.route-pick{cursor:pointer}
 button.route-pick:hover{border-color:var(--color-brand)}
 .route-pick[aria-pressed=true]{border:2px solid var(--color-brand);background:var(--color-brand-soft);padding:7px 11px}
@@ -500,16 +512,25 @@ button.route-pick:hover{border-color:var(--color-brand)}
 .route-pick-time{font-weight:var(--weight-bold);white-space:nowrap}
 .route-pick-meta,.route-pick-facts{font-size:.875rem;color:var(--color-text-muted)}
 .route-pick-meta{color:var(--color-text-brand);font-weight:var(--weight-semibold)}
+html.pw-contrast .msg-body{border:2px solid var(--color-border)}
+html.pw-contrast .msg-user{outline:2px solid transparent} /* Windows high contrast: keep a bubble edge */
 .ask-status:empty{display:none}
 .ask-suggest{display:flex;flex-wrap:wrap;gap:6px}
 .ask-suggest .chip-sm{min-height:36px;white-space:normal;text-align:left;flex:0 1 auto;padding:6px 12px;line-height:1.3}
-.ask-composer{position:sticky;bottom:calc(-1 * var(--space-6));margin-left:calc(-1 * var(--space-4));margin-right:calc(-1 * var(--space-4));
+/* Composer: sticky at the bottom of the panel, lifted above the on-screen keyboard (--kb, set from the visual viewport)
+ * and clear of the home indicator. The conversation gets matching room below it, so nothing ends up behind it. */
+.ask-composer{position:sticky;bottom:calc(-1 * var(--space-6) + max(0px, var(--kb, 0px) - var(--tabbar-h, 0px)));margin-left:calc(-1 * var(--space-4));margin-right:calc(-1 * var(--space-4));
  padding:8px var(--space-4) calc(var(--space-6) + 4px);background:var(--color-surface);border-top:1px solid var(--color-border)}
+#ask{padding-bottom:max(0px, var(--kb, 0px) - var(--tabbar-h, 0px))}
 .ask-composer .field-label{display:block;margin-bottom:4px}
-.ask-row{display:flex;gap:8px;align-items:stretch}
+.ask-row{display:flex;gap:8px;align-items:stretch;min-width:0}
 .ask-row input{flex:1;min-width:0;min-height:var(--tap);font-size:1rem;border:1px solid var(--color-border-strong,var(--color-border));border-radius:var(--radius-md);padding:0 12px;background:var(--color-surface);color:var(--color-text)}
 .ask-send{flex:none}
-@media (min-width:900px){ .ask-composer{bottom:-24px;margin-left:-14px;margin-right:-14px;padding:8px 14px 24px} }
+.ask-jump{display:flex;align-items:center;gap:6px;margin:0 auto 8px;min-height:var(--tap);padding:0 14px;border:1px solid var(--color-border-strong);border-radius:var(--radius-pill);background:var(--color-surface);color:var(--color-text-brand);font:inherit;font-weight:var(--weight-semibold);cursor:pointer}
+.ask-jump[hidden]{display:none}
+.ask-jump .icon{transform:rotate(180deg)}
+@media (max-width:359px){ .ask-send{padding-left:12px;padding-right:12px} .msg-user{max-width:90%} }
+@media (min-width:900px){ .ask-composer{bottom:-24px;margin-left:-14px;margin-right:-14px;padding:8px 14px 24px} #ask{padding-bottom:0} }
 .app.audio-mode .ask-composer{position:static;margin:0;padding:8px 0 0;border-top:0}
 @media (prefers-reduced-motion:reduce){ .chat-log *{transition:none} }
 

@@ -674,7 +674,7 @@ function suggestions(snap) {
 const KIND_WORDS = {stairs: ['set of stairs', 'sets of stairs'], elevator: ['lift', 'lifts'], escalator: ['escalator', 'escalators'], crossing: ['road crossing', 'road crossings']};
 const kindWord = (kind, n) => (KIND_WORDS[kind] || ['point', 'points'])[n === 1 ? 0 : 1];
 /** Everything a reply says, as one string (for announcements and the claim check in tests). */
-const replyText = r => [].concat(r.paras || [], r.list || [], (r.cards || []).map(cardText), r.after || [], r.note || []).join(' ');
+const replyText = r => [].concat(r.paras || [], r.list || [], (r.cards || []).map(cardText), r.after || [], r.note || [], r.question || []).join(' ');
 const api = {kindWord, parse, pickPlace, routesReply, compareReply, unverifiedReply, liveReply, factReply, previewReply, distanceReply, routeEndReply, exitWhichReply, arrivedReply, avoidReply, directionsReply, termReply, prefsReply, needsReply,
   clarifyReply, unknownReply, outsideReply, helpReply, suggestions, reasons, tradeoff, cards, cardText, replyText, fixTypos, stances, needsIn,
   TERMS, LIVE, FACTS, EFFECTS, NEEDS, fmtTime, fmtDist, PLACE_WORDS};

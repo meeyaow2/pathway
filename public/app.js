@@ -290,9 +290,11 @@ function changePage(page, focus = true) {
  if (page === 'reports') loadReports();
  if (page === 'saved') renderSaved();
  if (page === 'ask') openAsk();
- // Ask Pathway opens half-height on phones so the map stays in view; the other pages need the full sheet.
- setSheet(page === 'planner' ? (state.routes.length ? 'half' : 'peek') : page === 'ask' ? (app.dataset.sheet === 'full' ? 'full' : 'half') : 'full');
- $('sheet-content').scrollTop = 0;
+ // Ask opens at full height on phones (a conversation squeezed into half the screen is hard to follow; the handle still
+ // collapses it to show the map). The other pages need the full sheet too.
+ setSheet(page === 'planner' ? (state.routes.length ? 'half' : 'peek') : page === 'ask' ? (app.dataset.sheet === 'full' || !matchMedia('(min-width: 600px)').matches ? 'full' : 'half') : 'full');
+ // Back in Ask, the conversation opens at its latest message; other pages open at the top.
+ $('sheet-content').scrollTop = page === 'ask' ? $('sheet-content').scrollHeight : 0;
  if (focus) { const h = $(page).querySelector('h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); } }
 }
 qs('.tabbar [data-page]').forEach(b => b.addEventListener('click', () => changePage(b.dataset.page)));
@@ -476,7 +478,7 @@ async function planRoutes(opts) {
  const btn = $('plan'); state.planning = true; summaryRun++; // cancel any details still loading for the previous routes
  btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Finding routes…';
  $('routes').setAttribute('aria-busy', 'true'); $('routes').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
- setSheet('half');
+ if (app.dataset.page === 'planner') setSheet('half'); // planning from Ask leaves the conversation where it is
  try {
   const data = await P.compareRoutes(state.start, state.end, {preferLifts: !!state.prefs.lifts, exclude: state.exclude});
   state.routes = mergeSamePath(data.routes); state.summaries = data.routes.map(() => ({loading: true})); state.userPicked = false; state.selected = recommendIndex(state.routes);
@@ -485,7 +487,7 @@ async function planRoutes(opts) {
   const msg = plural(state.routes.length, 'route', 'routes') + ' found. Suggested: ' + r.label + ', ' + fmtTime(r.duration_s) + ', ' + fmtDist(r.distance_m) + '. Accessibility not verified.';
   if (!state.quiet) notify(A.compareSummary(state.routes, state.selected, recommendIndex(state.routes))); buzz(60);
   if (!matchMedia('(min-width: 600px)').matches && app.dataset.page === 'planner') setSheet('peek');
-  if (!state.audioMode) $('sheet-content').scrollTop = 0; // collapsed sheet shows Start + the new route, not where you last scrolled
+  if (!state.audioMode && app.dataset.page === 'planner') $('sheet-content').scrollTop = 0; // collapsed sheet shows Start + the new route, not where you last scrolled
  } catch (e) {
   state.routes = [illustrative()]; state.selected = 0;
   toast('Routing unavailable: ' + e.message, true);

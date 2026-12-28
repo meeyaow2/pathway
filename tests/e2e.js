@@ -235,7 +235,7 @@ async function pick(page, which, query, how = 'keyboard') {
     const choose = async label => { const n = await replies().count(); await a.locator('#ask-log .msg-actions button', {hasText: label}).first().click(); await waitReply(n); return replies().last().innerText(); };
     const hasAction = label => a.locator('#ask-log .msg-actions button', {hasText: label}).count().then(c => c > 0);
     await a.click('.tabbar [data-page=ask]'); await a.waitForSelector('#ask-log .msg-pathway');
-    ok('Ask: opens beside the map (half-height panel on phones), not over it', await a.evaluate(() => document.getElementById('app').dataset.sheet) === 'half');
+    ok('Ask: opens at full height on phones, so the conversation isn’t squeezed into half the screen (the handle still collapses it)', await a.evaluate(() => document.getElementById('app').dataset.sheet) === 'full');
 
     // A — several needs in one casual message: journey + "can't walk far" + "avoid stairs" set up the planner and find routes in one step
     let t = await send('I’m at Orchard MRT and I cant walk far, and I want to avoid stairs. How do I get to Paragon?');

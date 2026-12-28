@@ -297,3 +297,8 @@ test('suggestions change once a route exists', () => {
   assert.ok(Ask.suggestions(snap()).includes('Which route is better?'));
   assert.ok(Ask.suggestions(snap()).includes('I can’t use these stairs'));
 });
+
+test('replyText includes a confirmation question after the explanation, so it is spoken and announced too', () => {
+  const t = Ask.replyText({paras: ['You already have a route from A to B.'], question: 'Replace it with a route from C to B?'});
+  assert.strictEqual(t, 'You already have a route from A to B. Replace it with a route from C to B?');
+});

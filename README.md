@@ -120,6 +120,12 @@ Journey Preview and arrival browser test (Phase 7 scenarios A–G, layouts from 
 node tests/e2e-arrival.js
 ```
 
+Ask Pathway conversation layout test (who's speaking, the composer never covering a reply, scrolling, a simulated on-screen keyboard, large text, high contrast, Audio mode and keyboard use, from 320 to 1440 px; optional `AXE_PATH`):
+
+```bash
+node tests/e2e-chat.js
+```
+
 Service-worker upgrade test (needs Playwright, no network): checks that a new deploy replaces the previous one even while the browser's 10-minute HTTP cache still holds the old files:
 
 ```bash
