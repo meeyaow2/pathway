@@ -120,6 +120,9 @@ Pathway is designed to be compact without being cramped. **Visible size and touc
 | **Trade-off line** `.tradeoff` | One muted sentence under the selected route | Plain text |
 | **Station exit chips** | The chip pattern; nearest 6 exits, then "All N exits" | `role=group` labelled "Leaving from / Arriving at …" |
 | **Recovery panel** `details.recovery` | "Something changed?"; opens automatically when you may be off route | Native disclosure; 40px buttons |
+| **Journey Preview** `section.preview` | "Before you go" h3 with *Read aloud*; trip line; route line; the access-list rows (badge + **label** + text) for recorded facts, arrival and unknowns; then `details.preview-more` | Section labelled by its heading; native disclosure; 40px buttons. No card, colour or banner of its own |
+| **Arrival details** `dl.arrival-dl` | h4 "Arrival details"; Destination, map point, Route ends, Entrance, Sources; labels in a 6.5em column, stacked below 360px | Description list; the heading takes focus when opened from guidance or Ask |
+| **Arrival notice** `.arrival-now` | 3px purple left rule, the destination in bold, the end-of-route text and an *Arrival details* button. Only while guiding near the route end | Not a live region: the change is announced once through the speech channel |
 
 ## Map
 | Element | Style | Distinguished by |

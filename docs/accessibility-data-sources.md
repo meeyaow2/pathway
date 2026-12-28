@@ -32,7 +32,7 @@ Status key: **Live** = called successfully from Pathway during development · **
 | Tactile paving | OpenStreetMap `tactile_paving=*`, sparse and unverified. No government dataset found | **Unknown.** Never spoken as present |
 | Accessible / audible crossings (e.g. Green Man+) | No open location dataset confirmed | **Unknown.** Every crossing is announced with uncertainty |
 | Sheltered paths | LTA *Covered Linkway* (quarterly shapefile); OpenStreetMap `covered=yes` | Not processed. Underground and indoor sections from OpenStreetMap are shown instead, with covered linkways listed as *unknown* |
-| Building entrances | OpenStreetMap `entrance=*` (patchy) | Not used. Arrival messages say the entrance can't be located |
+| Building entrances | No open official dataset found (see [Building entrances (Phase 7)](#building-entrances-phase-7)). OpenStreetMap `entrance=*`, coverage unmeasured | Not used. Pathway measures where the route ends and says the entrance isn't verified ([journey-preview.md](journey-preview.md)) |
 
 All spoken route facts are **community map observations** (OpenStreetMap through Valhalla) and are labelled that way. Nothing is presented as verified.
 
@@ -43,7 +43,7 @@ Ask Pathway made these gaps visible: people ask about them directly. Each row sa
 | Question | What Pathway can say | Why not more | Best lead |
 |---|---|---|---|
 | Which MRT exit? | Official exit locations and codes (LTA) | The dataset has no lift or step-free attribute per exit | A per-exit accessibility dataset (none found); BFA routes may use accessible exits but don't label them |
-| Is there an accessible entrance? | Nothing. The route ends at the search result's point (an address or building point), not at an entrance | No open entrance dataset; OpenStreetMap `entrance=*` is patchy | OSM entrances via Overpass (unreachable in Phase 3), BCA building listings (building level only) |
+| Is there an accessible entrance? | Nothing about the entrance. Since Phase 7, how far the route ends from the search result's map point, in a straight line | No open entrance dataset; OpenStreetMap `entrance=*` is patchy | OSM entrances via Overpass (unreachable in Phase 3), BCA building listings (building level only) |
 | Is the route step-free? | Stairs *recorded* in OpenStreetMap on each route, by count | Unmapped steps, kerbs and slopes are invisible; no on-site checks | OneMap BFA in its listed areas, with approved access and a server |
 | Where's the nearest lift? Is it working? | Lifts recorded on the route itself | No lift locations outside the route; no live status | LTA Facilities Maintenance (MRT lifts only, needs a key and a server) |
 | Is it sheltered? | Sections recorded as underground or indoor (experimental) | Covered linkways aren't processed; no weather | LTA Covered Linkway polygons (would need matching to footpaths) |
@@ -51,6 +51,23 @@ Ask Pathway made these gaps visible: people ask about them directly. Each row sa
 | Is the route complete? | Two routes from Valhalla over OpenStreetMap | Network completeness in Singapore varies street by street and hasn't been measured for Pathway | Compare against BFA routes in its areas (see [onemap-bfa.md](research/onemap-bfa.md#proposed-integration-once-access-is-approved)) |
 
 **BFA coverage, stated carefully.** OneMap lists 19 areas. That is a list of areas, not a statement that every path in them is covered, and the documentation doesn't say when paths were tested or how changes are handled. Pathway should never describe a place as covered by BFA without a BFA route actually being returned for that journey.
+
+## Building entrances (Phase 7)
+
+Researched on 28 December 2026 to decide whether Pathway could let people choose an entrance. **It can't yet:** no source below gives entrance locations with accessibility information that Pathway can use without credentials or a server. Pathway instead shows where the route really ends and says the entrance isn't verified.
+
+| Source | Entrance locations? | Type, wheelchair, ramp, lift, step-free, indoor link? | Verification or update date? | Usable by Pathway? |
+|---|---|---|---|---|
+| **OneMap search** (SLA) | No documented entrance field. Search returns address and building points; a developer write-up reports large buildings returning several points, some wrong ([Medium](https://medium.com/data-and-beyond/geocoding-the-hdb-property-info-dataset-using-onemap-api-70651e360943)) | No | No | No: the API returned 401 without a token, and tokens can't be exposed in a static site |
+| **OneMap BFA routing** (SLA) | No entrance field in the documented sample response ([onemap-bfa.md](research/onemap-bfa.md)) | Paths are described as tested by wheelchair users; no per-entrance attributes | Not stated | Not yet: approved access, a token and a server |
+| **LTA MRT Station Exit** (data.gov.sg) | Exit locations and codes | None | Dataset update date only | **Yes, already used.** Shown as the official exit location, with access unknown |
+| **LTA DataMall** | No entrance dataset found in this search | — | — | Needs an AccountKey, so a server ([DataMall](https://datamall.lta.gov.sg/content/datamall/en.html), [terms](https://datamall.lta.gov.sg/content/datamall/en/api-terms-of-service.html)) |
+| **data.gov.sg** | No per-entrance accessibility dataset found. A search result for a building accessibility listing (`d_f19704cb…`) now reads "Dataset not found"; IMDA *Infocomm Accessibility* is a facility point, not an entrance ([dataset](https://data.gov.sg/datasets/d_b11ee9a784f0f233565946398570f72a/view)) | No | No | No |
+| **BCA** | BCA says it shares building information for about 440 buildings through a portal; the 2025 Code requires barrier-free key entrances in new work ([BCA](https://www1.bca.gov.sg/resources/newsroom/revised-code-to-enhance-singapore-s-built-environment-for-an-inclusive-nation/)) | Building level, not confirmed as per-entrance or machine-readable | Not checked | Not checked: no open API found; would need permission and review |
+| **Building operators** (malls, hospitals) | Floor plans and "getting here" pages | Sometimes, as prose or images | Rarely | No: not structured, and scraping them may break their terms |
+| **OpenStreetMap** (ODbL) | `entrance=*` nodes, sometimes with `wheelchair=*`, `door=*`, `ramp=*` | Where mapped; community-mapped, not verified | `check_date` where a mapper added it | Possible later through Overpass, labelled *community-mapped*. Coverage for Pathway's destinations wasn't measured: Overpass wasn't reachable from the development environment (as in Phase 3) |
+
+**What entrance selection would need before it ships:** a source with entrance coordinates; a route to each entrance (not a straight line); and, for each entrance, its source, type, any accessibility tags labelled by evidence (official, community-mapped, unknown), and a check or update date. OpenStreetMap's `wheelchair=yes` would be shown as *community-mapped*, never as verified. Until then, entrance selection is future work.
 
 ## Investigated in Phase 3 but not shipped
 - **Overpass API** (OpenStreetMap queries for benches, `covered=yes` walkways, `entrance=*`, `wheelchair=*`, `kerb=*`, `tactile_paving=*`): free, CORS-enabled and ideal for seating, covered walkways and building entrances. It was **unreachable from the development environment** (the connection is closed mid-request), so it couldn't be tested, and Pathway doesn't ship untested data claims. It's the recommended next data source.

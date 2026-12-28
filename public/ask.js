@@ -288,6 +288,12 @@ function parse(text, ctx = {}) {
   if (need.conflicts.length) return {...base, intent: 'clarify', about: 'conflict', feature: need.conflicts[0], prefs: []};
   const pl = places(low);
   if (pl.to || pl.from || pl.fromGPS) return {...base, intent: 'plan', ...pl, also: alsoIn(fixed, 'plan')};
+  // Journey Preview and arrival questions, answered from the same preview and arrival details the planner shows.
+  if (/\b(have|did) (i|we) (arrived?|reached|got(ten)? there|made it)\b|\b(am i|are we) (there|here|at (the|my) destination)\b|\bhave i got to\b|\bis this (the|my) destination\b/.test(fixed)) return {...res, intent: 'arrived'};
+  if (/\bbefore (i|we) (leave|go|set off|start)\b|\bbefore (leaving|going|setting off|starting)\b|\bwhat should i know\b|\b(journey|route|trip) (preview|summary|overview)\b|\bpreview\b|\bsummari[sz]e (the |my |this )?(journey|route|trip)\b/.test(fixed)) return {...res, intent: 'preview'};
+  if (/\bwhere (does|do|will) (the |this |my )?(route|walk|path|journey|directions?)( \w+)? (end|finish|stop|take me)\b|\b(route|walk|path|journey)('s| s)? end( point)?\b|\bend of the (mapped )?route\b|\bwhere (will|do) i (end up|arrive|finish)\b/.test(fixed)) return {...res, intent: 'routeend'};
+  if (/\b(which|what) (station )?exit\b|\bexit (am i|are we|is it|do i)\b/.test(fixed)) return {...res, intent: 'exitwhich'};
+  if (/\bhow (far|long|many (metres|meters|minutes|km|kilometres))\b|\b(total|walking) (distance|time)\b|\bdistance\b[^.?!]*\b(journey|route|walk|trip|left|remaining)\b|\bhow much (further|farther|longer)\b/.test(fixed) && !/\b(lift|elevator|wait|queue)\b/.test(fixed)) return {...res, intent: 'distance'};
   const kinds = kindsIn(fixed);
   // "I can't use this staircase", "avoid that lift", "is there a way without the lift?", "is there another route?"
   if (ctx.hasRoute && ((/\b(can'?t|cannot|unable to|won'?t be able to|don'?t want to|do not want to)\s+(use|climb|take|do|manage|go up|go down|get up|get down)\b|\bavoid (this|that|these|those|the)\b|\bwithout (using |taking )?(this|that|these|those|the|a|any)\b|\b(blocked|out of (service|order)|broken|closed)\b/.test(fixed) ||
@@ -467,10 +473,11 @@ function factReply(topic, snap) {
   const noRoute = {kind: 'nodata', actions: [{do: 'ask', label: 'Orchard MRT to Paragon', primary: false}]};
   switch (topic) {
     case 'entrance': {
-      const station = snap.end && snap.end.station || snap.start && snap.start.station, exit = snap.end && snap.end.exit;
-      return {kind: 'nodata', paras: ['Pathway has no data on accessible entrances, so I can’t tell you which entrance has a ramp, lift or step-free door.' + (route ? exit ? ' Your route ends at ' + snap.end.name + '.' : ' Your route ends at the address point, not at a particular entrance.' : ''),
+      const station = snap.end && snap.end.station || snap.start && snap.start.station, ar = route && snap.arrival;
+      return {kind: 'nodata', paras: ['Pathway has no data on accessible entrances, so I can’t tell you which entrance has a ramp, lift or step-free door, or whether this one does.' +
+        (route ? ar ? ' ' + ar.sentence + (ar.point.kind === 'place' ? ' That point isn’t a particular entrance.' : '') : ' Your route ends at the destination’s map point, not at a particular entrance.' : ''),
         station ? 'For MRT stations, Pathway has the official exit locations. They show where each exit is, not whether it has a lift.' : 'Check with the building, or look for signs on arrival.'],
-        actions: station ? [{do: 'exits', label: 'Show station exits'}] : []};
+        actions: (route && ar ? [{do: 'arrival', label: 'Arrival details'}] : []).concat(station ? [{do: 'exits', label: 'Show station exits', primary: false}] : [])};
     }
     case 'access': {
       if (!route) return {...noRoute, paras: ['I can’t confirm that any route is step-free or accessible. Pathway can show what map data records about stairs, lifts and crossings once you plan a route.']};
@@ -598,6 +605,55 @@ function unknownReply(snap, misses = 0) {
   return {kind: 'unsupported', paras: ['I didn’t understand that. I follow fixed rules, so I only recognise requests about walking routes: planning a journey, describing a need such as avoiding stairs, comparing routes, and what Pathway does and doesn’t know.'],
     actions: ex.concat([{do: 'overview', label: 'Use the planner instead', primary: false}])};
 }
+/* ---------------------------------------------------------- Journey Preview and arrival (Phase 7)
+ * Built from snap.preview and snap.arrival, which the planner makes with arrival.js from the selected route. Nothing here
+ * calculates a route, a distance or an arrival of its own. */
+const planFirst = (what) => ({paras: ['Plan a route first. Then I can ' + what + '. For example “Orchard MRT to Paragon”.'], actions: [{do: 'ask', label: 'Orchard MRT to Paragon', primary: false}]});
+function previewReply(snap) {
+  const p = hasRoutes(snap) && snap.preview;
+  if (!p) return planFirst('tell you what to know before you leave');
+  return {paras: ['From ' + p.trip.from + ' to ' + p.trip.to + '. ' + p.route.label + ': about ' + p.route.time + ', ' + p.route.dist + '.'],
+    list: [p.recorded.text, p.arrival ? p.arrival.text : '', p.reports ? p.reports.text + '.' : '', p.unknown.text].filter(Boolean),
+    note: 'From map data and the routing service. Nothing here has been checked on site.',
+    actions: [{do: 'preview', label: 'Show the preview'}, {do: 'arrival', label: 'Arrival details', primary: false}]};
+}
+function distanceReply(snap) {
+  if (!hasRoutes(snap)) return planFirst('tell you how far it is');
+  const i = snap.selected, r = snap.routes[i], other = snap.routes.length > 1 ? snap.routes[i === 0 ? 1 : 0] : null, g = snap.guidance || {}, ar = snap.arrival;
+  const paras = ['The ' + r.label.toLowerCase() + ' is about ' + fmtDist(r.distance_m) + ', about ' + fmtTime(r.duration_s) + ' at the pace the router assumes.' +
+    (other && !r.sameAs ? ' The ' + other.label.toLowerCase() + ' is about ' + fmtDist(other.distance_m) + ', ' + fmtTime(other.duration_s) + '.' : '')];
+  if (g.active && g.hasFix && g.status !== 'low_accuracy' && g.status !== 'off_route') paras.push(g.status === 'arrived' ? 'GPS puts you at the end of the mapped route.' : 'From your last GPS position, about ' + fmtDist(g.remaining) + ' is left to the end of the mapped route (GPS ±' + Math.round(g.accuracy) + ' m).');
+  return {paras, note: 'Distances are along the mapped route.' + (ar && ar.mention ? ' It ends about ' + ar.gapRounded + ' m from ' + (ar.point.kind === 'place' ? 'the destination’s map point' : ar.point.kind === 'exit' ? 'the exit’s official location' : 'the station centre') + ', in a straight line; that last part isn’t mapped or included.' : ''), actions: []};
+}
+function routeEndReply(snap) {
+  const ar = hasRoutes(snap) && snap.arrival;
+  if (!ar) return planFirst('tell you where the route ends');
+  return {paras: [ar.sentence, ar.point.text, ar.entrance.text], note: 'The gap is a straight line between two coordinates, not a walking distance. Source: ' + ar.point.source + '.',
+    actions: [{do: 'arrival', label: 'Arrival details'}]};
+}
+function exitWhichReply(snap) {
+  const s = snap.start || {}, e = snap.end || {};
+  if (!s.station && !e.station) return {paras: [snap.start && snap.end ? 'Neither your start nor your destination is an MRT station, so this route doesn’t use a station exit.' : 'Station exits appear when your start or destination is an MRT station.'], actions: []};
+  const line = (p, word) => p.exit ? word + ' ' + p.station + ' ' + p.exit + '.' : p.station ? word + ' ' + p.station + ', but no exit is chosen, so the route ' + (word === 'Leaving from' ? 'starts' : 'ends') + ' near the station centre.' : '';
+  return {paras: [[line(s, 'Leaving from'), line(e, 'Arriving at')].filter(Boolean).join(' '), 'Exit locations are official LTA data. Whether an exit has a lift or step-free access isn’t in open data, so check station signs or ask staff.'],
+    actions: [{do: 'exits', label: s.exit || e.exit ? 'Choose another exit' : 'Choose an exit'}]};
+}
+function arrivedReply(snap) {
+  const route = hasRoutes(snap), g = snap.guidance || {}, ar = snap.arrival, name = snap.end ? snap.end.name : 'your destination';
+  const limit = 'Even at the end of the mapped route, Pathway can’t confirm that you’ve reached ' + (ar && ar.point.kind === 'exit' ? 'the exit' : 'an entrance') + '.';
+  if (!route) return {kind: 'nodata', paras: ['There’s no route yet, so I can’t check. Plan a route and start guidance, and Pathway can follow your approximate GPS position.'], actions: []};
+  if (!g.active) return {kind: 'nodata', paras: ['Guidance isn’t running, so Pathway isn’t following your position and I can’t say whether you’ve arrived.', limit], actions: [{do: 'guidance', label: 'Open journey guidance'}]};
+  if (!g.hasFix) return {kind: 'nodata', paras: ['Pathway doesn’t have a GPS position yet, so I can’t say whether you’ve arrived.', limit], actions: []};
+  const acc = Math.round(g.accuracy);
+  const paras = {
+    arrived: ['As far as GPS can tell (±' + acc + ' m), you’re at the end of the mapped route to ' + name + '.' + (ar ? ' ' + ar.entrance.text : ''), ar && ar.mention ? ar.sentence : limit],
+    approaching: ['Not yet, as far as GPS can tell: about ' + fmtDist(g.remaining) + ' to the end of the mapped route (GPS ±' + acc + ' m).', limit],
+    on_route: ['Not yet: about ' + fmtDist(g.remaining) + ' along the route to the end of the mapped route (GPS ±' + acc + ' m).', limit],
+    low_accuracy: ['GPS accuracy is about ' + acc + ' m, too imprecise to tell where you are on the route.', limit],
+    off_route: ['You seem to be away from the route, so I can’t say whether you’ve arrived. You can reroute from the planner.', limit],
+  }[g.status] || ['I can’t tell from the GPS position.', limit];
+  return {kind: g.status === 'arrived' ? 'answer' : 'nodata', paras, actions: ar ? [{do: 'arrival', label: 'Arrival details'}] : []};
+}
 function outsideReply(what, snap, misses = 0) {
   if (misses >= 1) return {...unknownReply(snap, 1), paras: ['Pathway can’t ' + what + ' either. The planner might be quicker: it has the search fields, route cards and all the settings.' + (hasRoutes(snap) ? ' Your route is still there.' : '')]};
   return {kind: 'unsupported', paras: ['Pathway can’t ' + what + '. It plans and explains walking routes in Singapore.' + (hasRoutes(snap) ? ' Your route is still there.' : '')],
@@ -606,11 +662,11 @@ function outsideReply(what, snap, misses = 0) {
 function helpReply(snap) {
   return {paras: ['I help you plan and understand walking routes, using fixed rules and only Pathway’s own route data. I’m not an AI chatbot. You can:'],
     list: ['Plan a journey: “Orchard MRT to Paragon”', 'Describe a need: “I use a wheelchair”, “I can’t walk far”, “avoid stairs”', 'Compare: “Which route is better?”',
-      'Check the data: “What isn’t known?”, “Is it step-free?”', 'Change the route: “I can’t use this staircase”', 'Directions: “Explain the directions more simply”'],
+      'Before you go: “What should I know before leaving?”, “Where does this route end?”', 'Check the data: “What isn’t known?”, “Is it step-free?”', 'Change the route: “I can’t use this staircase”', 'Directions: “Explain the directions more simply”'],
     note: 'Everything here also works in the planner.', actions: []};
 }
 function suggestions(snap) {
-  if (hasRoutes(snap)) return ['Which route is better?', 'What isn’t known?', 'I can’t use these stairs', 'Is the lift working?'];
+  if (hasRoutes(snap)) return ['Journey preview', 'Which route is better?', 'Where does the route end?', 'I can’t use these stairs'];
   return ['Orchard MRT to Paragon', 'I use a wheelchair', 'I can’t walk far', 'What can you do?'];
 }
 
@@ -618,7 +674,7 @@ const KIND_WORDS = {stairs: ['set of stairs', 'sets of stairs'], elevator: ['lif
 const kindWord = (kind, n) => (KIND_WORDS[kind] || ['point', 'points'])[n === 1 ? 0 : 1];
 /** Everything a reply says, as one string (for announcements and the claim check in tests). */
 const replyText = r => [].concat(r.paras || [], r.list || [], (r.cards || []).map(cardText), r.after || [], r.note || []).join(' ');
-const api = {kindWord, parse, pickPlace, routesReply, compareReply, unverifiedReply, liveReply, factReply, avoidReply, directionsReply, termReply, prefsReply, needsReply,
+const api = {kindWord, parse, pickPlace, routesReply, compareReply, unverifiedReply, liveReply, factReply, previewReply, distanceReply, routeEndReply, exitWhichReply, arrivedReply, avoidReply, directionsReply, termReply, prefsReply, needsReply,
   clarifyReply, unknownReply, outsideReply, helpReply, suggestions, reasons, tradeoff, cards, cardText, replyText, fixTypos, stances, needsIn,
   TERMS, LIVE, FACTS, EFFECTS, NEEDS, fmtTime, fmtDist, PLACE_WORDS};
 root.PathwayAsk = api;

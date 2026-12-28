@@ -217,11 +217,20 @@ const PROFILES = {
 };
 function kindOf(m) {
  const t = m.type, text = String(m.instruction || '').toLowerCase();
+ if (t === 4 || t === 5 || t === 6) return 'arrive'; // Valhalla's destination maneuvers
  if (t === 39 || /elevator|\blift\b/.test(text)) return 'elevator';
  if (t === 41 || /escalator/.test(text)) return 'escalator';
  if (t === 40 || /stairs|steps/.test(text)) return 'stairs';
  if (/cross/.test(text)) return 'crossing';
  return 'walk';
+}
+/* Valhalla ends with "You have arrived at your destination" or "Your destination is on the left". The route ends where the
+ * destination was snapped to the nearest mapped walkway, often short of the place itself, and never at a known entrance.
+ * So the last step says what it really is. The side of the walkway is the router's calculation from the map point. */
+function arriveText(m) {
+ if (m.type !== 4 && m.type !== 5 && m.type !== 6) return '';
+ const side = m.type === 5 ? 'right' : m.type === 6 ? 'left' : '';
+ return 'End of the mapped route.' + (side ? ' The map puts the destination point on your ' + side + '.' : '') + ' The entrance isn’t verified.';
 }
 function normaliseValhalla(data, profile) {
  const trip = data.trip; const geometry = [], steps = [], shapes = trip.legs.map(l => l.shape);
@@ -229,8 +238,8 @@ function normaliseValhalla(data, profile) {
   const offset = geometry.length;
   geometry.push(...decodePolyline(leg.shape, 6));
   for (const m of leg.maneuvers) steps.push({
-   instruction: m.instruction || 'Continue',
-   short: String(m.verbal_succinct_transition_instruction || m.instruction || '').split(' Then ')[0],
+   instruction: arriveText(m) || m.instruction || 'Continue',
+   short: arriveText(m) ? 'End of the mapped route.' : String(m.verbal_succinct_transition_instruction || m.instruction || '').split(' Then ')[0],
    distance_m: Math.round((m.length || 0) * 1000), duration_s: Math.round(m.time || 0), kind: kindOf(m),
    shape_index: offset + (m.begin_shape_index || 0),
   });

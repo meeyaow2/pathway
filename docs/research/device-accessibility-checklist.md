@@ -64,6 +64,20 @@ Run these on every platform below, after the main flow, with the same AT. Start 
 | AP11 | Voice control (iOS Voice Control, Android Voice Access) | Route cards and reply buttons can be activated by their visible names. |
 | AP12 | Switch access (if available) | The field, Send, cards and reply buttons can be reached in a reasonable number of steps. |
 
+## Arrival (Phase 7)
+
+Run these with the same AT, after the main flow, on a route that ends at a building (for example Orchard MRT to Paragon). **AR5–AR7 need a real walk to the end of the route: do them accompanied, never alone, and never as a test of whether the route is safe.**
+
+| # | Step | What "Pass" means |
+|---|---|---|
+| AR1 | Plan the route and find "Before you go" | The heading is reachable by heading navigation; the trip, route, recorded facts, arrival and unknowns are read in order; each confidence label is read with its row. |
+| AR2 | Choose "Read aloud" | The preview is spoken once, by one voice (Pathway's or the screen reader's, not both), and says the entrance isn't verified. Nothing long is spoken before you ask. |
+| AR3 | Open "Arrival details, directions and sources" | The expanded state is announced; Destination, map point, Route ends, Entrance and Sources are read as label and value. |
+| AR4 | In Ask, send "Where does this route end?" and "Have I reached my destination?" | The first gives the same gap as the preview; the second says guidance isn't running and doesn't claim arrival. |
+| AR5 | Start guidance and walk towards the end of the route | "You're approaching the end of the mapped route…" plays once, at roughly 80 m. Note where it played. |
+| AR6 | Reach the end of the route | "You've reached the end of the mapped route, as far as GPS can tell…" plays once, and only with GPS ±30 m or better. Note the distance to the real entrance, and whether the message was understood. |
+| AR7 | Choose "Arrival details" in the guidance panel | Focus moves to the Arrival details heading. |
+
 ## iPhone
 
 | # | Check | Notes |

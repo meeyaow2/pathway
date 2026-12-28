@@ -5,6 +5,7 @@ const PLACES = [
   ['Orchard MRT Station', 'Orchard Road', '238872', 1.30425, 103.83206], ['Orchard', '', '', 1.3048, 103.8318],
   ['Somerset MRT Station', 'Orchard Road', '238885', 1.30062, 103.83864], ['Paragon', 'Orchard Road', '238859', 1.3035, 103.8355], ['Paragon Medical Suites', 'Orchard Road', '238859', 1.3037, 103.8357],
   ['Raffles Place MRT Station', 'Raffles Place', '048618', 1.28393, 103.85134], ['Raffles City', 'North Bridge Road', '179103', 1.2938, 103.85309], ['Raffles Hotel', 'Beach Road', '189673', 1.29486, 103.85442],
+  ['Tan Tock Seng Hospital', 'Jalan Tan Tock Seng', '308433', 1.3212689, 103.8465206], // coordinate as OpenStreetMap Nominatim returned it, 2026-12
 ];
 const cors = {'access-control-allow-origin': '*'};
 async function nominatimFixture(route) {

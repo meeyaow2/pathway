@@ -24,7 +24,8 @@ A message can carry a journey and one or more needs at once ("I'm at Orchard MRT
 | **Live conditions** | "Is the lift working?"; "What if the lift isn't working?"; "Does this route have shelter?"; "Is the mall open?" | Says Pathway has no live or on-site information on that, says what the map does record, and offers what it can do instead (for example avoid a particular lift). |
 | **Vision and hearing** | "I'm blind"; "I'm deaf" | Notes it without changing routes. Offers Audio Mode for vision needs (a button, never switched on automatically) and says everything is shown as text. |
 | **Terms** | "What does no stairs recorded mean?" | Explains Pathway's own labels in the About page's words. |
-| **Other actions** | "Where am I?"; "Swap start and end"; "Which exit?"; "Start guidance"; "Back to the map"; "Start again" | Uses the planner's own actions. Location, guidance and reading aloud only start from a button. |
+| **Before you go and arrival** (Phase 7) | "What should I know before leaving?"; "How far is the journey?"; "Where does this route end?"; "Which exit am I using?"; "Have I reached my destination?" | Restates the planner's Journey Preview, arrival details and GPS guidance state ([journey-preview.md](journey-preview.md#ask-pathway)). Without guidance and a GPS fix it never says you've arrived, and it never confirms an entrance. |
+| **Other actions** | "Where am I?"; "Swap start and end"; "Show the exits"; "Start guidance"; "Back to the map"; "Start again" | Uses the planner's own actions. Location, guidance and reading aloud only start from a button. |
 
 ### When it can't help: five different replies
 
@@ -120,7 +121,10 @@ Every row is a regression test in `tests/ask.test.js`.
 | difference between these two routes | compare |
 | Is there a way without using the lift? | with a route: choose a lift on it to avoid; without: Prefer lifts off |
 | I can't take this staircase | choose a staircase on the route to avoid |
-| Are there any accessible entrances? | no entrance data; says where the route ends |
+| Are there any accessible entrances? | no entrance data; gives the measured route-end gap |
+| What should I know before leaving? / Journey preview | the Journey Preview |
+| Where does this route end? / Which exit am I using? / How far is the journey? | route end, chosen exit, distance (Phase 7) |
+| Have I reached my destination? | only answered from GPS guidance; otherwise says it can't tell |
 | make the directions easier to follow | simpler instructions (it used to read "follow" as a destination) |
 | What if the lift isn't working? / Does this route have shelter? | no live data, with what the map records |
 | I do not use a wheelchair, but avoid stairs | wheelchair settings off + Avoid stairs on |

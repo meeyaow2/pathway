@@ -512,3 +512,29 @@ button.route-pick:hover{border-color:var(--color-brand)}
 @media (min-width:900px){ .ask-composer{bottom:-24px;margin-left:-14px;margin-right:-14px;padding:8px 14px 24px} }
 .app.audio-mode .ask-composer{position:static;margin:0;padding:8px 0 0;border-top:0}
 @media (prefers-reduced-motion:reduce){ .chat-log *{transition:none} }
+
+/* ---------- Journey Preview ("Before you go") and arrival details (Phase 7)
+   Reuses the access-list rows, confidence badges and disclosure pattern; no new card or colour. */
+.preview .row-between{margin-bottom:2px}
+.preview .btn,.arrival-now .btn{min-height:40px;font-size:.8125rem;padding:0 var(--space-3)}
+.preview-trip{margin:0;font-weight:var(--weight-semibold);line-height:1.35;overflow-wrap:anywhere}
+.preview-trip .pt-to{font-weight:var(--weight-regular,400);color:var(--color-text-muted)}
+.preview-route{margin:0 0 6px;font-size:.8125rem;color:var(--color-text-muted)}
+.preview-facts{margin-bottom:8px}
+.preview-facts li span{overflow-wrap:anywhere}
+.preview-more{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0 10px;background:var(--color-surface)}
+.preview-more > summary{min-height:40px;display:flex;align-items:center;font-weight:var(--weight-semibold);font-size:.8125rem;color:var(--color-text-brand);cursor:pointer}
+.preview-more[open] > summary{border-bottom:1px solid var(--color-border);margin-bottom:6px}
+.preview-more .btn-row{margin:4px 0 8px}
+.preview-more p{margin:4px 0}
+.arrival-dl{display:grid;gap:6px;margin:4px 0 8px;font-size:.8125rem;line-height:1.4}
+.arrival-dl div{display:grid;grid-template-columns:6.5em 1fr;gap:var(--space-2)}
+.arrival-dl dt{font-weight:var(--weight-semibold);color:var(--color-text-muted)}
+.arrival-dl dd{margin:0;overflow-wrap:anywhere}
+.arrival-dl .conf{margin-right:4px}
+.preview-sources{margin:2px 0 10px;padding-left:1.1em}
+.preview-sources li{margin:2px 0}
+#arrival-heading:focus{outline:none} #arrival-heading:focus-visible{outline:2px solid var(--color-focus,var(--color-brand));outline-offset:2px}
+.arrival-now{border-left:3px solid var(--color-brand);padding:2px 0 2px 10px;margin:6px 0}
+.arrival-now p{margin:0 0 6px;font-size:.875rem;line-height:1.4}
+@media (max-width:360px){.arrival-dl div{grid-template-columns:1fr;gap:0}}

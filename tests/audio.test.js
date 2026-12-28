@@ -54,7 +54,61 @@ test('off-route, recovery, low accuracy and arrival are reported on change only'
   assert.strictEqual(t.evaluate(at(14, 90)).status, 'low_accuracy');
   const arrive = t.evaluate(at(99.9));
   assert.strictEqual(arrive.status, 'arrived');
-  assert.match(arrive.events.map(e => e.text).join(' '), /can’t confirm the entrance/);
+  assert.match(arrive.events.map(e => e.text).join(' '), /end of the mapped route, as far as GPS can tell\. The entrance hasn’t been verified/);
+});
+
+/* ---- Phase 7: arrival is the END OF THE MAPPED ROUTE, judged cautiously */
+const arrival = {name: 'Paragon', gap: 34, mention: true, kind: 'place'};
+const texts = v => v.events.map(e => e.text).join(' ');
+// As providers.js now writes it: Valhalla's "You have arrived" maneuver becomes an 'arrive' step about the route end.
+const routeP7 = {...route, steps: route.steps.map((s, i) => i === 3 ? {...s, kind: 'arrive', instruction: 'End of the mapped route. The entrance isn’t verified.', short: 'End of the mapped route.'} : s)};
+test('approaching is announced once, names the destination and never claims an entrance', () => {
+  const t = new A.GuidanceTracker(routeP7, {arrival});
+  t.evaluate(at(80));
+  const near = t.evaluate(at(94)); // ~67 m left
+  assert.strictEqual(near.status, 'approaching'); assert.strictEqual(near.badge, 'NEARING ROUTE END');
+  assert.match(texts(near), /^You’re approaching the end of the mapped route for Paragon, about 70 metres away\.$/);
+  assert.match(near.message, /to the end of the mapped route\. Pathway can’t locate the entrance/);
+  t.evaluate(at(80)); // walks back out, then in again
+  assert.strictEqual(texts(t.evaluate(at(94))), '', 'not announced twice');
+  assert.doesNotMatch(texts(near) + near.message + near.latest, /\b(you have arrived|you’ve arrived|reached (the|your) (destination|entrance))\b/i);
+});
+test('reaching the route end needs good GPS and two fixes in a row (or one very close)', () => {
+  const t = new A.GuidanceTracker(route, {arrival});
+  t.evaluate(at(90));
+  const one = t.evaluate(at(98.5)); // ~17 m left, one fix
+  assert.strictEqual(one.status, 'approaching', 'one fix is not enough');
+  const two = t.evaluate(at(98.6));
+  assert.strictEqual(two.status, 'arrived'); assert.strictEqual(two.badge, 'END OF MAPPED ROUTE');
+  assert.match(texts(two), /You’ve reached the end of the mapped route, as far as GPS can tell\. The entrance to Paragon hasn’t been verified\. The destination’s map point is about 30 metres from the route end, in a straight line\. That connection isn’t mapped, so Pathway can’t guide you along it\./);
+  assert.match(two.latest, /Pathway can’t guide you beyond it/);
+  // GPS jitter around the end doesn't flip the state or repeat the message.
+  assert.strictEqual(t.evaluate(at(97.5)).status, 'arrived', 'stays reached within 45 m');
+  assert.strictEqual(texts(t.evaluate(at(99))), '');
+  const imprecise = new A.GuidanceTracker(route, {arrival});
+  imprecise.evaluate(at(90, 40)); imprecise.evaluate(at(98.5, 40));
+  const fuzzy = imprecise.evaluate(at(98.6, 40));
+  assert.strictEqual(fuzzy.status, 'approaching', 'GPS ±40 m is too imprecise to say the route end is reached');
+  assert.match(fuzzy.message, /too imprecise to tell whether you’ve reached it/);
+});
+test('the final "arrive" step is never announced as a turn', () => {
+  const t = new A.GuidanceTracker(routeP7, {arrival});
+  t.evaluate(at(90));
+  const v = t.evaluate(at(97));
+  assert.ok(!v.events.some(e => e.key === 'step3'), texts(v));
+});
+test('measure() reports the distance to the route end without changing state', () => {
+  const t = new A.GuidanceTracker(route, {arrival});
+  const m = t.measure(at(50));
+  assert.ok(m.remaining > 540 && m.remaining < 570, m.remaining);
+  assert.strictEqual(t.status, null);
+});
+test('an official exit arrival talks about the exit, not a building entrance', () => {
+  const t = new A.GuidanceTracker(route, {arrival: {name: 'Orchard MRT Station, Exit B', gap: 8, mention: false, kind: 'exit'}});
+  t.evaluate(at(95)); const v = t.evaluate(at(99.5)); // within 10 m: one good fix is enough
+  assert.strictEqual(v.status, 'arrived');
+  assert.match(texts(v), /Whether this exit has a lift or step-free access isn’t known\./);
+  assert.doesNotMatch(texts(v), /straight line/);
 });
 
 test('steps already passed are not announced when guidance starts mid-route', () => {

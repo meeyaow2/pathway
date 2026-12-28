@@ -70,7 +70,7 @@ Phase 1 onwards, as recorded in the commit history.
 
 - Route facts come from community-mapped OpenStreetMap data; in the Phase 5 desk review, 10 of 12 Singapore trips recorded no stairs and no lifts at all, which most likely means "not mapped".
 - No lift status, step-free exits, kerbs, slopes, entrances, shelter or seating data.
-- Routes end at the address point, often 17–68 m from the building, not at an entrance.
+- Routes end where the router meets the mapped walkway, often 15–68 m from the place's map point and never at a known entrance. Since Phase 7 Pathway measures and states that gap ([journey-preview.md](../journey-preview.md)).
 - GPS is approximate, and has not been measured in the field.
 - Automated accessibility testing only: no real-device screen-reader testing yet.
 - **Not validated with disabled people.** It should not be anyone's only guide for independent or safety-critical travel.

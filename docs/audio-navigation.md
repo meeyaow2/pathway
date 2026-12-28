@@ -43,7 +43,8 @@ In audio mode:
 | Low GPS accuracy | "GPS is imprecise, about 60 metres…" | At most once a minute |
 | Possibly off route | "You may be off the route, about 50 metres from it…" | High priority (interrupts), vibrates |
 | Back near route | "Back near the route." | Only after off-route or low accuracy |
-| Approaching / near destination | "About 80 metres to the destination area. Pathway can’t locate the exact entrance." | |
+| Nearing the route end | "You’re approaching the end of the mapped route for Paragon, about 70 metres away." | Once per guidance session, at 80 m or less |
+| End of the mapped route | "You’ve reached the end of the mapped route, as far as GPS can tell. The entrance to Paragon hasn’t been verified. The destination’s map point is about 30 metres from the route end, in a straight line…" | Once per session; needs GPS ±30 m or better on two fixes in a row. Never says "arrived" or names an entrance. See [journey-preview.md](journey-preview.md#approaching-and-reaching-the-route-end) |
 | Milestones | "About 500 metres to go." | 2 km / 1 km / 500 m / 250 m |
 | GPS unavailable | "GPS is unavailable right now. Pathway will keep trying…" | Only refused permission stops guidance |
 

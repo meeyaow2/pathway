@@ -196,7 +196,7 @@ test('questions about what the route has are answered from map data, with what i
   assert.match(access.paras[1], /records no stairs on it, and 2 stair sections/);
   const ent = Ask.factReply('entrance', snap());
   assert.match(ent.paras[0], /no data on accessible entrances/);
-  assert.match(ent.paras[0], /address point, not at a particular entrance/);
+  assert.match(ent.paras[0], /destination’s map point, not at a particular entrance/);
   assert.doesNotMatch(Ask.factReply('entrance', {routes: []}).paras[0], /Your route/);
   assert.deepStrictEqual(Ask.factReply('stairs', snap()).list, ['Wheelchair-profile route: none in map data.', 'Standard walking route: 2 stair sections in map data.']);
   assert.match(Ask.factReply('lifts', snap()).note, /working isn’t known/);

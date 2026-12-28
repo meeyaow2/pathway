@@ -83,20 +83,41 @@ function project(pos, pts) {
 const STATUS = {
   low_accuracy: {badge: 'LOW GPS ACCURACY', tone: ''},
   off_route: {badge: 'POSSIBLY OFF ROUTE', tone: 'alert'},
-  approaching: {badge: 'APPROACHING', tone: 'ok'},
-  arrived: {badge: 'NEAR DESTINATION', tone: 'ok'},
+  approaching: {badge: 'NEARING ROUTE END', tone: 'ok'},
+  arrived: {badge: 'END OF MAPPED ROUTE', tone: ''},
   on_route: {badge: 'ON ROUTE', tone: 'ok'},
 };
+/* Arrival is judged against the END OF THE MAPPED ROUTE, never the building: the router snaps the destination to the
+ * nearest walkway, and Pathway has no entrance data. The thresholds guard against announcing it too early or too often:
+ *  - "approaching" within 80 m of the route end; "at the route end" within 25 m;
+ *  - "at the route end" only when GPS accuracy is 30 m or better, and on two fixes in a row (or one within 10 m),
+ *    so a single jumpy fix doesn't trigger it;
+ *  - once reached, it stays reached until the person is 45 m away again (no flip-flopping between states);
+ *  - each arrival message is announced at most once per guidance session. */
+const ARRIVE = {approach: 80, at: 25, leave: 45, accuracy: 30, instant: 10, fixes: 2};
 class GuidanceTracker {
-  constructor(route, {simple = false} = {}) {
-    this.route = route; this.simple = simple;
+  constructor(route, {simple = false, arrival = null} = {}) {
+    this.route = route; this.simple = simple; this.arrival = arrival;
     this.points = route.geometry; this.cum = cumulative(this.points); this.length = this.cum[this.cum.length - 1] || 0;
     this.steps = route.steps || [];
     this.stepAt = this.steps.map(s => (s.shape_index == null ? null : this.cum[Math.min(s.shape_index, this.cum.length - 1)]));
     this.reset();
   }
-  reset() { this.status = null; this.announced = new Set(); this.milestones = new Set(); this.lastAccuracyWarn = -Infinity; }
+  reset() { this.status = null; this.announced = new Set(); this.milestones = new Set(); this.lastAccuracyWarn = -Infinity; this.nearFixes = 0; this.once = new Set(); this.last = null; }
   firstInstruction() { return this.steps[0] ? stepText(this.steps[0], this.simple) : 'Follow the route.'; }
+  /** Distance left to the route end and distance from the line, without changing any state (for "Where am I?"). */
+  measure(pos) { const m = project([pos.lat, pos.lng], this.points); return {remaining: Math.max(0, this.length - m.along), offBy: m.distance}; }
+  /** The arrival wording, from the arrival details (destination name, the gap to its map point). */
+  arrivalLines(acc) {
+    const a = this.arrival || {}, name = a.name ? ' for ' + a.name : '';
+    const gapLine = a.mention ? ' ' + (a.kind === 'exit' ? 'The official exit location' : a.kind === 'station' ? 'The station centre' : 'The destination’s map point') + ' is about ' + spokenDistance(a.gap) + ' from the route end, in a straight line. That connection isn’t mapped, so Pathway can’t guide you along it.' : '';
+    const entrance = a.kind === 'exit' ? ' Whether this exit has a lift or step-free access isn’t known.' : ' The entrance' + (a.name ? ' to ' + a.name : '') + ' hasn’t been verified.';
+    return {
+      approach: 'You’re approaching the end of the mapped route' + name + ', about ' + spokenDistance(this.lastRemaining) + ' away.',
+      arrived: 'You’ve reached the end of the mapped route, as far as GPS can tell.' + entrance + gapLine + ' Ask for help if you need it.',
+      screen: 'End of the mapped route (GPS ±' + Math.round(acc) + ' m).' + entrance + gapLine.replace(/, in a straight line\./, ' (straight line).'),
+    };
+  }
   evaluate(pos, now = Date.now()) {
     const events = [], acc = Number.isFinite(pos.accuracy) && pos.accuracy > 0 ? pos.accuracy : 999;
     const m = project([pos.lat, pos.lng], this.points);
@@ -106,31 +127,42 @@ class GuidanceTracker {
     this.stepAt.forEach((d, i) => { if (d != null && d <= m.along + 5) { stepIdx = i; this.announced.add(i); } });
     const nextIdx = this.stepAt.findIndex((d, i) => i > stepIdx && d != null);
     const next = nextIdx > 0 ? this.steps[nextIdx] : null, toNext = next ? this.stepAt[nextIdx] - m.along : remaining;
-    let status = acc > 50 ? 'low_accuracy' : m.distance > Math.max(35, acc * 2) ? 'off_route' : remaining <= 25 ? 'arrived' : remaining <= 80 ? 'approaching' : 'on_route';
-    const prev = this.status;
+    this.lastRemaining = remaining;
+    const prev = this.status, offRoute = m.distance > Math.max(35, acc * 2);
+    // Two good fixes in a row inside the arrival radius (or one very close) before saying the route end is reached.
+    const near = !offRoute && acc <= ARRIVE.accuracy && remaining <= ARRIVE.at;
+    this.nearFixes = near ? this.nearFixes + 1 : 0;
+    const reached = near && (this.nearFixes >= ARRIVE.fixes || remaining <= ARRIVE.instant);
+    const stay = prev === 'arrived' && !offRoute && acc <= 50 && remaining <= ARRIVE.leave;
+    let status = acc > 50 ? 'low_accuracy' : offRoute ? 'off_route' : reached || stay ? 'arrived' : remaining <= ARRIVE.approach ? 'approaching' : 'on_route';
+    const lines = this.arrivalLines(acc);
     if (status !== prev) {
       if (status === 'off_route') events.push({priority: 'high', vibrate: [200, 100, 200], key: 'off', text: 'You may be off the route, about ' + spokenDistance(m.distance) + ' from it. Check your surroundings. You can choose Reroute from here.'});
       else if (status === 'low_accuracy' && now - this.lastAccuracyWarn > 60000) { this.lastAccuracyWarn = now; events.push({key: 'acc', text: 'GPS is imprecise, about ' + spokenDistance(acc) + '. Your position on the route may be wrong until it improves.'}); }
-      else if (status === 'approaching') events.push({key: 'approach', text: 'About ' + spokenDistance(remaining) + ' to the destination area. Pathway can’t locate the exact entrance.'});
-      else if (status === 'arrived') events.push({key: 'arrived', vibrate: [80, 60, 80, 60, 80], text: 'You may be near the destination. Pathway can’t confirm the entrance. Ask for help if you need it.'});
+      else if (status === 'approaching' && !this.once.has('approach') && !this.once.has('arrived')) { this.once.add('approach'); events.push({key: 'approach', text: lines.approach}); }
+      else if (status === 'arrived' && !this.once.has('arrived')) { this.once.add('arrived'); events.push({key: 'arrived', vibrate: [80, 60, 80, 60, 80], text: lines.arrived}); }
       else if (status === 'on_route' && (prev === 'off_route' || prev === 'low_accuracy')) events.push({key: 'back', text: 'Back near the route.'});
       this.status = status;
     }
-    if (next && (status === 'on_route' || status === 'approaching') && toNext <= 40 && !this.announced.has(nextIdx)) {
+    // The final "end of the mapped route" step is covered by the arrival message, so it isn't announced as a turn.
+    if (next && next.kind !== 'arrive' && (status === 'on_route' || status === 'approaching') && toNext <= 40 && !this.announced.has(nextIdx)) {
       this.announced.add(nextIdx);
       events.push({key: 'step' + nextIdx, vibrate: [60], text: 'In about ' + spokenDistance(toNext) + ': ' + stepText(next, this.simple)});
     }
     if (status === 'on_route') for (const t of [2000, 1000, 500, 250]) {
       if (remaining < t && remaining > 80 && this.length > t + 50 && !this.milestones.has(t)) { this.milestones.add(t); events.push({key: 'ms' + t, priority: 'low', text: 'About ' + spokenDistance(t) + ' to go.'}); break; }
     }
-    const latest = next ? 'Next, in about ' + spokenDistance(toNext) + ': ' + stepText(next, this.simple) : 'Continue towards the destination.';
+    const atEnd = status === 'arrived';
+    const latest = atEnd ? 'End of the mapped route. Pathway can’t guide you beyond it.' : next && next.kind !== 'arrive' ? 'Next, in about ' + spokenDistance(toNext) + ': ' + stepText(next, this.simple) : 'Continue to the end of the mapped route, about ' + spokenDistance(remaining) + '.';
     const message = {
       low_accuracy: 'GPS accuracy is about ' + Math.round(acc) + ' m, too low to place you on the route.',
       off_route: 'You seem to be about ' + Math.round(m.distance) + ' m from the route. Check your surroundings, or choose Reroute from here.',
-      approaching: 'Close to the destination area. Pathway can’t locate the exact entrance.',
-      arrived: 'You may be near the destination. Confirm the entrance yourself.',
+      approaching: remaining <= ARRIVE.at && acc > ARRIVE.accuracy ? 'Close to the end of the mapped route, but GPS (±' + Math.round(acc) + ' m) is too imprecise to tell whether you’ve reached it.'
+        : 'About ' + Math.round(remaining) + ' m to the end of the mapped route. Pathway can’t locate the entrance.',
+      arrived: lines.screen,
       on_route: 'Approximate position along the route. This isn’t safety-verified navigation.',
     }[status];
+    this.last = {status, remaining, accuracy: acc};
     return {status, ...STATUS[status], message, latest, remaining, pct, stepIdx, accuracy: acc, offBy: m.distance, events};
   }
 }
@@ -168,7 +200,7 @@ class Speaker {
   stop() { this.queue = []; this.speaking = false; if (this.synth) this.synth.cancel(); }
 }
 
-const api = {Speaker, GuidanceTracker, stepText, routeSummary, compareSummary, spokenDistance, spokenDuration, roundMetres, metres, cumulative, project, CAUTION};
+const api = {Speaker, GuidanceTracker, ARRIVE, stepText, routeSummary, compareSummary, spokenDistance, spokenDuration, roundMetres, metres, cumulative, project, CAUTION};
 root.PathwayAudio = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

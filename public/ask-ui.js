@@ -109,6 +109,11 @@ async function handle(q, snap, focus) {
     case 'unverified': return out(Ask.unverifiedReply(snap));
     case 'live': return out(merge(Ask.liveReply(q.topic, snap), alsoActions(q)));
     case 'fact': return out(Ask.factReply(q.topic, snap));
+    case 'preview': return out(Ask.previewReply(snap));
+    case 'distance': return out(Ask.distanceReply(snap));
+    case 'routeend': return out(Ask.routeEndReply(snap));
+    case 'exitwhich': return out(Ask.exitWhichReply(snap));
+    case 'arrived': return out(Ask.arrivedReply(snap));
     case 'clarify': return out(Ask.clarifyReply(q, snap));
     case 'outside': return out(Ask.outsideReply(q.what, snap, conv.misses - 1));
     case 'term': return out(Ask.termReply(q.term));
@@ -263,6 +268,8 @@ async function runAction(a) {
     }
     case 'where': { const r = await working('Finding your location…', () => act.whereAmI()); return postPathway({paras: [r.text]}, {focus}); }
     case 'audiomode': act.audioMode(); return postPathway({paras: ['Audio mode is on. The conversation stays here; the planner is now one readable column with large controls.']}, {focus});
+    case 'preview': postPathway({paras: ['Showing “Before you go” in the planner.']}, {silent: true}); return act.preview();
+    case 'arrival': postPathway({paras: ['Showing the arrival details in the planner.']}, {silent: true}); return act.arrival();
     case 'exits': if (act.exits()) return postPathway({paras: ['Showing the station exits in the planner.']}, {silent: true}); return postPathway({paras: ['Station exits appear when your start or destination is an MRT station.']}, {focus});
     case 'clearjourney': act.clearJourney(); return postPathway({paras: ['Journey cleared. Where would you like to go?']}, {focus});
   }

@@ -54,6 +54,7 @@ let toastTimer;
 function toast(text, silent = false) { const t = $('toast'); t.setAttribute('aria-live', silent ? 'off' : 'polite'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4200); }
 function alertSR(text) { const a = $('sr-alert'); a.textContent = ''; setTimeout(() => { a.textContent = text; }, 50); }
 const A = window.PathwayAudio, Access = window.PathwayAccess;
+let Arrival = window.PathwayArrival || null; // arrival.js loads after the interface is ready (see ensureArrival)
 const guide = {active: false, paused: false, tracker: null, wake: null, resumeOnVisible: false, waitingAnnounced: false};
 const autoSpeak = () => state.prefs.spoken ?? state.audioMode; // audio mode speaks by default unless switched off
 const speaker = new A.Speaker({polite: $('guide-live'), assertive: $('sr-alert'), synth: 'speechSynthesis' in window ? window.speechSynthesis : null,
@@ -361,6 +362,7 @@ setupCombo('start'); setupCombo('end');
 function selectPlace(which, r, {plan = true, announce = true} = {}) {
  const p = {name: r.name || r.address || 'Selected place', address: r.address || '', lat: Number(r.lat), lng: Number(r.lng)};
  if (r.station) p.station = r.station; if (r.exit) p.exit = r.exit; if (r.base) p.base = r.base;
+ if (r.source) p.source = r.source; if (r.approximate) p.approximate = true; if (r.gps) p.gps = true; // what the point is, for arrival details
  if (r.exit && !r.base) p.base = {name: r.station, address: '', station: r.station, lat: p.lat, lng: p.lng}; // station centre unknown here; refined below
  if (!inSG(p)) { toast('That place is outside Singapore.'); return; }
  state[which] = p; $(which + '-search').value = p.name; state.exclude = [];
@@ -408,7 +410,7 @@ async function useCurrentLocation({plan = true} = {}) {
  $('address-status').textContent = 'Asking for your current location…'; $('gps-start').setAttribute('aria-busy', 'true');
  try {
   const pos = await getPosition();
-  const p = {name: 'My location', address: 'GPS ±' + Math.round(pos.coords.accuracy || 0) + ' m', lat: pos.coords.latitude, lng: pos.coords.longitude};
+  const p = {name: 'My location', address: 'GPS ±' + Math.round(pos.coords.accuracy || 0) + ' m', lat: pos.coords.latitude, lng: pos.coords.longitude, gps: true};
   if (!inSG(p)) { const t = 'Your location appears to be outside Singapore, so it can’t be used as a start.'; $('address-status').textContent = t; return {ok: false, text: t}; }
   lastGPS = {lat: p.lat, lng: p.lng, accuracy: Math.round(pos.coords.accuracy || 0)};
   selectPlace('start', p, {plan});
@@ -435,17 +437,27 @@ function recommendIndex(routes) {
 }
 const routePrefsOn = () => ['stepfree', 'avoidstairs', 'shorter', 'simpler', 'fewercrossings', 'avoidroads', 'shelter'].some(k => state.prefs[k]);
 
+/* Arrival details: where the selected route really ends compared with the destination's map point (arrival.js). */
+let exitsMeta = null, arrivalLoading = null;
+function arrivalInfo(i = state.selected) { return Arrival ? Arrival.describe(state.routes[i], state.end, {exitsMeta}) : null; }
+/** arrival.js is only needed once a route exists, so it isn't one of the scripts the first screen waits for. */
+function ensureArrival() {
+ if (Arrival) return Promise.resolve();
+ return arrivalLoading || (arrivalLoading = new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'arrival.js';
+  s.onload = () => { Arrival = window.PathwayArrival; renderPreview(); res(); }; s.onerror = () => { s.remove(); arrivalLoading = null; rej(Error('arrival.js')); }; document.head.appendChild(s); }));
+}
 /* Journey Accessibility Summary: loaded after the routes appear (one extra, throttled Valhalla request per route). */
 let summaryRun = 0;
 async function loadSummaries() {
  const run = ++summaryRun, routes = state.routes;
  const reports = await reportStore.list().catch(() => []);
- const exitsMeta = await P.loadExits().then(d => d.meta).catch(() => null);
+ exitsMeta = await P.loadExits().then(d => d.meta).catch(() => exitsMeta);
+ await ensureArrival().catch(() => {}); // the summary's arrival item uses the measured gap
  for (let i = 0; i < routes.length; i++) {
   if (routes[i].illustrative) continue;
   let details = null; try { details = await P.routeDetails(routes[i]); } catch { details = null; }
   if (run !== summaryRun || state.routes !== routes) return; // routes changed meanwhile: never attach old details to new routes
-  state.summaries[i] = Access.summarise(routes[i], details, {start: state.start, end: state.end, reports, exitsMeta});
+  state.summaries[i] = Access.summarise(routes[i], details, {start: state.start, end: state.end, reports, exitsMeta, arrival: arrivalInfo(i)});
   renderRoutes(); updateSummary();
  }
  if (run !== summaryRun) return;
@@ -640,6 +652,63 @@ function renderDetails() {
  $('steps-summary').textContent = r.illustrative ? 'No steps' : 'Show all ' + plural(r.steps.length, 'step', 'steps');
  $('steps').innerHTML = r.steps.map((s, i) => '<li data-step="' + i + '"><span>' + esc(simple ? (s.short || s.instruction) : s.instruction) +
   (KIND[s.kind] ? '<span class="kind ' + s.kind + '">' + KIND[s.kind] + '</span>' : '') + '</span><span class="dist">' + (s.distance_m ? esc(fmtDist(s.distance_m)) : '') + '</span></li>').join('');
+ renderPreview();
+}
+/* Journey Preview ("Before you go"): what to know before leaving, in three levels.
+ * 1. The trip and the selected route. 2. What map data records, where the route ends and what isn't known, each with a
+ * confidence label. 3. Arrival details, exits, directions and sources, behind one disclosure.
+ * Built by arrival.js from the same route, summary and arrival data that the route cards, Ask Pathway and audio mode use. */
+function currentPreview() {
+ const r = state.routes[state.selected];
+ if (!Arrival) return null;
+ return Arrival.preview({start: state.start, end: state.end, route: r, summary: state.summaries[state.selected], arrival: r ? arrivalInfo() : null, otherCount: Math.max(0, state.routes.length - 1)});
+}
+function renderPreview() {
+ const box = $('journey-overview'), pv = currentPreview();
+ box.classList.toggle('hidden', !pv);
+ if (!pv) { for (const id of ['preview-body', 'preview-detail']) { $(id).innerHTML = ''; delete $(id).dataset.html; } return; }
+ const ar = arrivalInfo(), sm = state.summaries[state.selected], r = state.routes[state.selected];
+ const row = (conf, label, text) => '<li>' + confBadge(conf) + '<span><strong>' + esc(label) + '</strong> ' + esc(text) + '</span></li>';
+ const setHTML = (el, html) => { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; return true; } return false; }; // keep focus when nothing changed
+ setHTML($('preview-body'),
+  '<p class="preview-trip"><span class="pt-place">' + esc(pv.trip.from) + '</span> <span class="pt-to">to</span> <span class="pt-place">' + esc(pv.trip.to) + '</span></p>' +
+  '<p class="preview-route">' + esc(pv.route.label) + ' · ' + esc(pv.route.time) + ' · ' + esc(pv.route.dist) + '</p>' +
+  '<ul class="access-list preview-facts">' +
+  row(pv.recorded.confidence, pv.recorded.prefix, pv.recorded.text.slice(pv.recorded.prefix.length + 1)) +
+  (pv.arrival ? row(pv.arrival.confidence, 'Arrival:', pv.arrival.text) : '') +
+  (pv.reports ? row('report', 'Reports:', pv.reports.text + '.') : '') +
+  row('unknown', 'Not known:', pv.unknown.items.join(', ') + '.') + '</ul>');
+ const dd = (label, html) => '<div><dt>' + esc(label) + '</dt><dd>' + html + '</dd></div>';
+ const start = Arrival.startNote(r, state.start), station = (state.start && state.start.station) || (state.end && state.end.station);
+ if (!setHTML($('preview-detail'), (ar ? '<h4 class="h4" id="arrival-heading" tabindex="-1">Arrival details</h4><dl class="arrival-dl">' +
+  dd('Destination', esc(ar.name) + (ar.address && ar.address !== ar.name ? '<span class="muted">, ' + esc(ar.address) + '</span>' : '')) +
+  dd(ar.point.label, confBadge(ar.point.confidence) + ' ' + esc(ar.point.text)) +
+  dd('Route ends', esc(ar.sentence)) +
+  dd('Entrance', confBadge('unknown') + ' ' + esc(ar.entrance.text)) +
+  dd('Sources', esc(ar.point.source) + '. Route end: Valhalla routing (FOSSGIS) on OpenStreetMap data.') + '</dl>' : '') +
+  (start ? '<p class="small muted">' + esc(start) + '</p>' : '') +
+  (station ? '<p class="small">' + (state.start && state.start.exit ? 'Leaving from ' + esc(state.start.name) + '. ' : '') + (state.end && state.end.exit ? 'Arriving at ' + esc(state.end.name) + '. ' : '') +
+   'Exit locations are official LTA data; lift and step-free access at exits aren’t.</p><div class="btn-row"><button type="button" class="btn" id="preview-exits">Choose a station exit</button></div>' : '') +
+  '<h4 class="h4">Directions</h4><div class="btn-row"><button type="button" class="btn" id="preview-steps">Show all ' + esc(plural(r.steps.length, 'step', 'steps')) + '</button>' +
+  '<button type="button" class="btn" id="preview-read-full"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Read full details aloud</button></div>' +
+  '<h4 class="h4">Sources and limits</h4><ul class="plain small preview-sources">' +
+  '<li>Route: ' + esc(sm && !sm.loading ? sm.source : 'Valhalla routing (FOSSGIS) on OpenStreetMap data') + '.</li>' +
+  '<li>The gap between the route end and a map point is a straight line between two coordinates, not a walking distance. Nothing is routed along it.</li>' +
+  '<li>Entrances: no entrance dataset is connected. OpenStreetMap entrance tags are community-mapped and their coverage in Singapore hasn’t been checked, so Pathway doesn’t use them yet.</li>' +
+  '<li>GPS is approximate. Nothing here has been checked on site.</li></ul>')) return;
+ $('preview-exits')?.addEventListener('click', () => $('rec-exit').click());
+ $('preview-steps').addEventListener('click', () => { $('steps-more').open = true; if (!state.audioMode) setSheet('full'); const h = $('details-title'); h.setAttribute('tabindex', '-1'); h.scrollIntoView({block: 'start'}); h.focus({preventScroll: true}); });
+ $('preview-read-full').addEventListener('click', () => {
+  const i = state.selected, s2 = state.summaries[i];
+  speak(s2 && !s2.loading ? Access.spoken(s2, state.routes[i].label, {full: true}) : Arrival.spokenPreview(currentPreview(), arrivalInfo()), true);
+ });
+}
+$('preview-read').addEventListener('click', () => speak(Arrival.spokenPreview(currentPreview(), arrivalInfo()), true));
+/** Open Arrival details in the preview and move focus to them (from guidance, Ask Pathway or the arrival notice). */
+function showArrivalDetails() {
+ changePage('planner', false); if (!state.audioMode) setSheet('full');
+ $('preview-more').open = true;
+ const h = $('arrival-heading') || $('preview-heading'); h.setAttribute('tabindex', '-1'); h.scrollIntoView({block: 'start'}); h.focus({preventScroll: true});
 }
 $('read-summary').addEventListener('click', () => {
  const r = state.routes[state.selected];
@@ -651,7 +720,9 @@ $('read-summary').addEventListener('click', () => {
 let watchId = null, lastGPS = null;
 function refreshJourneyRoute() {
  const r = state.routes[state.selected];
- guide.tracker = r && !r.illustrative && r.geometry.length > 1 ? new A.GuidanceTracker(r, {simple: !!state.prefs.simple}) : null;
+ const ar = r && arrivalInfo();
+ guide.tracker = r && !r.illustrative && r.geometry.length > 1 ? new A.GuidanceTracker(r, {simple: !!state.prefs.simple, arrival: ar && {name: state.end.name, gap: ar.gap, mention: ar.mention, kind: ar.point.kind}}) : null;
+ guide.last = null;
  updateSummary(); updateJourney();
 }
 function updateSummary() {
@@ -661,6 +732,7 @@ function updateSummary() {
  $('sum-route').textContent = r ? (r.illustrative ? 'No walking route available' : r.label + ', about ' + fmtTime(r.duration_s) + ', ' + fmtDist(r.distance_m)) : 'None yet';
  const sm = state.summaries[state.selected];
  $('sum-access').textContent = !r || r.illustrative ? '—' : !sm || sm.loading ? 'Checking…' : sm.headline.map(Access.chip).filter(Boolean).join(' · ') + ' (map data; not verified)';
+ renderPreview();
 }
 function highlightStep(i) { qs('#steps li').forEach(li => li.classList.toggle('current', Number(li.dataset.step) === i)); }
 function updateJourney() {
@@ -674,19 +746,25 @@ function updateJourney() {
  $('journey-recalculate').disabled = !(lastGPS && state.end);
  if (!t) {
   $('latest-instruction').textContent = state.routes[0]?.illustrative ? 'No walking route is available right now. Try again in a moment.' : 'Choose a start and destination to hear the route.';
-  $('journey-distance').textContent = 'Remaining: —'; $('journey-accuracy').textContent = 'GPS accuracy: —';
+  $('journey-distance').textContent = 'To route end: —'; $('journey-accuracy').textContent = 'GPS accuracy: —'; $('arrival-now').hidden = true;
   return set('NOT STARTED', 'Load a walking route, then choose Start guidance.');
  }
  if (!lastGPS || (!guide.active && watchId === null && !lastGPS)) {
   $('latest-instruction').textContent = 'First: ' + t.firstInstruction();
-  $('journey-distance').textContent = 'Remaining: ' + fmtDist(t.length); $('journey-accuracy').textContent = 'GPS accuracy: —';
+  $('journey-distance').textContent = 'To route end: ' + fmtDist(t.length); $('journey-accuracy').textContent = 'GPS accuracy: —'; $('arrival-now').hidden = true; $('journey-message').hidden = false;
   return set(guide.active ? 'WAITING FOR GPS' : 'NOT STARTED', guide.active ? 'Waiting for your position. This can take a little while outdoors.' : 'Choose Start guidance to follow your approximate progress with GPS.');
  }
- const v = t.evaluate(lastGPS);
+ const v = t.evaluate(lastGPS); guide.last = guide.active ? v : null;
  $('latest-instruction').textContent = v.latest;
- $('journey-distance').textContent = 'Remaining: about ' + fmtDist(v.remaining);
+ $('journey-distance').textContent = 'To route end: about ' + fmtDist(v.remaining);
  $('journey-accuracy').textContent = 'GPS accuracy: ±' + Math.round(v.accuracy) + ' m';
  set(v.badge, v.message, v.pct, v.tone);
+ // Near the end: the destination, what's left of the mapped route and what isn't known, with a way to the details.
+ // Shown as text only: the change itself is announced once by the tracker's events below.
+ const nearEnd = guide.active && (v.status === 'approaching' || v.status === 'arrived'), ar = nearEnd && arrivalInfo();
+ $('arrival-now').hidden = !nearEnd; $('journey-message').hidden = nearEnd;
+ if (nearEnd) $('arrival-now-text').innerHTML = '<strong>' + esc(state.end ? state.end.name : 'Destination') + '.</strong> ' + esc(v.message) +
+  (v.status === 'approaching' && ar && ar.mention ? ' ' + esc('The route ends about ' + ar.gapRounded + ' m short of ' + (ar.point.kind === 'exit' ? 'the exit location' : ar.point.kind === 'station' ? 'the station centre' : 'the destination’s map point') + ', in a straight line.') : '');
  if (!guide.active) return;
  highlightStep(v.stepIdx);
  for (const e of v.events) {
@@ -726,8 +804,9 @@ function startGuidance() {
  if (!navigator.geolocation || !window.isSecureContext) { const m = gpsErrorText(null); $('gps-status').textContent = m; notify(m, {force: true, priority: 'high'}); return; }
  const r = state.routes[state.selected];
  guide.active = true; guide.paused = false; guide.waitingAnnounced = false; guide.tracker.reset(); setPause(false);
+ const ar = arrivalInfo(); // the arrival-point limit, once, in a sentence: details stay in the preview
  notify('Guidance started. ' + A.routeSummary(r) + ' First: ' + guide.tracker.firstInstruction() +
-  ' Pathway uses approximate GPS and can’t detect crossings, obstacles or entrances.', {key: 'start' + Date.now()});
+  ' Pathway uses approximate GPS and can’t detect crossings, obstacles or entrances.' + (ar && ar.mention ? ' ' + ar.spoken.split('. ')[0] + '.' : ''), {key: 'start' + Date.now()});
  watchGPS(); keepAwake(true); setFollowButton(true);
  $('gps-status').textContent = 'Asking for your location…';
  updateJourney();
@@ -755,6 +834,7 @@ $('rec-compare').addEventListener('click', () => {
 });
 $('rec-report').addEventListener('click', () => { openModal(); if (lastGPS) $('report-pin').value = 'gps'; });
 $('rec-overview').addEventListener('click', () => { $('recovery').open = false; setSheet('half'); $('journey-summary').scrollIntoView({block: 'start'}); $('journey-heading').setAttribute('tabindex', '-1'); $('journey-heading').focus(); });
+$('arrival-review').addEventListener('click', showArrivalDetails);
 $('cta-start').addEventListener('click', () => { startGuidance(); if (!matchMedia('(min-width: 900px)').matches) setSheet('half'); $('journey-preview').scrollIntoView({block: 'start', behavior: reducedMotion ? 'auto' : 'smooth'}); });
 $('guide-stop').addEventListener('click', () => stopGuidance());
 $('guide-pause').addEventListener('click', () => {
@@ -780,8 +860,9 @@ $('journey-announce').addEventListener('click', () => {
  const t = guide.tracker;
  if (!t) return speak('No route loaded yet. Choose a start and a destination.', true);
  const parts = [$('latest-instruction').textContent];
- if (lastGPS && guide.active) parts.push($('journey-distance').textContent.replace('Remaining:', 'Remaining') + '.', $('journey-badge').textContent.toLowerCase() === 'low gps accuracy' ? 'GPS accuracy is low.' : '');
+ if (lastGPS && guide.active) parts.push(guide.last && guide.last.status === 'arrived' ? '' : 'About ' + A.spokenDistance(guide.last ? guide.last.remaining : t.length) + ' to the end of the mapped route.', $('journey-badge').textContent.toLowerCase() === 'low gps accuracy' ? 'GPS accuracy is low.' : '');
  else parts.push('Total distance ' + A.spokenDistance(t.length) + '.');
+ if (guide.last && guide.last.status === 'arrived') parts.push($('journey-message').textContent);
  speak(parts.filter(Boolean).join(' '), true);
 });
 /** "Where am I?": approximate place name near the GPS position. Shown as text as well as spoken (not audio-only). */
@@ -793,7 +874,10 @@ async function whereAmI({say = true} = {}) {
   const acc = Math.round(p.coords.accuracy || 0);
   let place = '';
   try { place = await P.reverse(p.coords.latitude, p.coords.longitude); } catch { place = ''; }
-  const t = (place ? 'Approximately near ' + place + '. ' : 'Your position was found, but no nearby place name is available. ') + 'GPS accuracy about ' + A.spokenDistance(acc) + '. Place names come from OpenStreetMap and may be imprecise.';
+  // While guiding, also how far the end of the mapped route is (along the route), from the same position.
+  const mm = guide.active && guide.tracker ? guide.tracker.measure({lat: p.coords.latitude, lng: p.coords.longitude}) : null;
+  const onRoute = mm ? (mm.offBy > 35 ? ' You seem to be about ' + A.spokenDistance(mm.offBy) + ' from the route.' : ' About ' + A.spokenDistance(mm.remaining) + ' along the route to the end of the mapped route.') : '';
+  const t = (place ? 'Approximately near ' + place + '. ' : 'Your position was found, but no nearby place name is available. ') + 'GPS accuracy about ' + A.spokenDistance(acc) + '.' + onRoute + ' Place names come from OpenStreetMap and may be imprecise.';
   $('gps-status').textContent = t; if (say) speak(t, true);
   return {ok: true, text: t};
  } catch (e) { const t = gpsErrorText(e); $('gps-status').textContent = t; if (say) speak(t, true); return {ok: false, text: t}; }
@@ -803,7 +887,7 @@ $('where-am-i').addEventListener('click', () => whereAmI());
 $('journey-recalculate').addEventListener('click', async () => {
  if (!lastGPS || !state.end) return;
  const prev = {start: state.start, routes: state.routes, selected: state.selected, value: $('start-search').value};
- const here = {name: 'My location', address: 'GPS', lat: lastGPS.lat, lng: lastGPS.lng};
+ const here = {name: 'My location', address: 'GPS', lat: lastGPS.lat, lng: lastGPS.lng, gps: true};
  if (!inSG(here)) return toast('Your location appears to be outside Singapore.');
  $('journey-recalculate').disabled = true;
  try {
@@ -1061,6 +1145,10 @@ const askActions = {
   summaries: state.summaries, selected: state.selected, recommended: state.routes.length > 1 ? recommendIndex(state.routes) : 0,
   tagLabel: routePrefsOn() ? 'Best match' : 'Fastest', prefs: {...state.prefs}, access: {...state.access}, prefLabels: PREF_LABELS,
   planning: state.planning, exclude: state.exclude.length, guiding: guide.active,
+  // Phase 7: the same Journey Preview and arrival details the planner shows, and the GPS guidance state (never guessed).
+  preview: currentPreview(), arrival: state.routes.length ? arrivalInfo() : null, startNote: Arrival ? Arrival.startNote(state.routes[state.selected], state.start) : '',
+  guidance: {active: guide.active, hasFix: !!(guide.active && guide.last), status: guide.last ? guide.last.status : null,
+   remaining: guide.last ? guide.last.remaining : null, accuracy: guide.last ? guide.last.accuracy : null},
  }),
  search: q => P.search(q, {mode: 'submit'}), // explicit search: falls back to the backup service when Photon is busy
  setPlace(which, r) { selectPlace(which, r, {plan: false, announce: false}); return state[which]; },
@@ -1096,6 +1184,8 @@ const askActions = {
  overview() { changePage('planner', false); setSheet(state.routes.length ? 'half' : 'peek'); const h = $('routes-heading'); h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); h.scrollIntoView({block: 'start'}); },
  steps() { changePage('planner', false); setSheet('full'); $('steps-more').open = true; const h = $('details-title'); h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); h.scrollIntoView({block: 'start'}); },
  exits() { if ($('rec-exit').classList.contains('hidden')) return false; changePage('planner', false); $('rec-exit').click(); return true; },
+ preview() { changePage('planner', false); if (!state.audioMode) setSheet('full'); const h = $('preview-heading'); h.setAttribute('tabindex', '-1'); h.scrollIntoView({block: 'start'}); h.focus({preventScroll: true}); },
+ arrival: () => showArrivalDetails(),
  guidance() { changePage('planner', false); setSheet('half'); const h = $('journey-heading'); h.setAttribute('tabindex', '-1'); $('journey-preview').scrollIntoView({block: 'start'}); h.focus({preventScroll: true}); },
  useLocation: () => useCurrentLocation({plan: false}),
  whereAmI: () => whereAmI({say: false}),
@@ -1133,4 +1223,5 @@ function registerServiceWorker() {
 }
 window.__pathway = {state, getMap: () => map, mapInits: () => mapInits}; // read-only hook for automated tests
 startup();
+setTimeout(() => ensureArrival().catch(() => {}), 0); // fetched alongside the map, not before the first screen
 })();
