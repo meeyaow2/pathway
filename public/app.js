@@ -150,7 +150,7 @@ function setupMap() {
  if (matchMedia('(min-width: 600px)').matches) map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-right');
  map.addControl(new maplibregl.ScaleControl({unit: 'metric'}), 'bottom-left');
  map.on('style.load', addOverlays);
- map.on('load', () => { mapReady(); drawMarkers(); if (lastGPS) gpsUpdate({coords: {latitude: lastGPS.lat, longitude: lastGPS.lng, accuracy: lastGPS.accuracy}}); fitView(); });
+ map.on('load', () => { mapReady(); drawMarkers(); if (lastGPS) gpsUpdate({coords: {latitude: lastGPS.lat, longitude: lastGPS.lng, accuracy: lastGPS.accuracy}, timestamp: lastGPS.ts}); fitView(); });
  map.on('idle', () => { if (map && map.isStyleLoaded()) mapReady(); });
  map.on('error', e => { if (e && e.error) console.warn('Map:', e.error.message); });
  map.getCanvas().setAttribute('aria-label', 'Interactive map. Use arrow keys to pan and plus or minus to zoom.');
@@ -412,7 +412,7 @@ async function useCurrentLocation({plan = true} = {}) {
   const pos = await getPosition();
   const p = {name: 'My location', address: 'GPS ±' + Math.round(pos.coords.accuracy || 0) + ' m', lat: pos.coords.latitude, lng: pos.coords.longitude, gps: true};
   if (!inSG(p)) { const t = 'Your location appears to be outside Singapore, so it can’t be used as a start.'; $('address-status').textContent = t; return {ok: false, text: t}; }
-  lastGPS = {lat: p.lat, lng: p.lng, accuracy: Math.round(pos.coords.accuracy || 0)};
+  lastGPS = {lat: p.lat, lng: p.lng, accuracy: Math.round(pos.coords.accuracy || 0), ts: Number.isFinite(pos.timestamp) ? pos.timestamp : null, t: Date.now()};
   selectPlace('start', p, {plan});
   const t = 'Start set to your location (accuracy ±' + lastGPS.accuracy + ' m). GPS may not match an accessible entrance.';
   $('address-status').textContent = t + (state.end ? '' : ' Next, choose a destination.');
@@ -717,11 +717,15 @@ $('read-summary').addEventListener('click', () => {
 });
 
 /* ------------------------------------------------------------ journey guidance (GPS + audio) */
-let watchId = null, lastGPS = null;
+let watchId = null, lastGPS = null, staleTimer = null;
+const GPS_STALE = 30000; // no new fix for this long: the last position isn't used to judge progress or arrival
+const gpsStale = () => !!(lastGPS && guide.active && Date.now() - lastGPS.t > GPS_STALE);
 function refreshJourneyRoute() {
- const r = state.routes[state.selected];
+ const r = state.routes[state.selected], old = guide.tracker;
  const ar = r && arrivalInfo();
- guide.tracker = r && !r.illustrative && r.geometry.length > 1 ? new A.GuidanceTracker(r, {simple: !!state.prefs.simple, arrival: ar && {name: state.end.name, gap: ar.gap, mention: ar.mention, kind: ar.point.kind}}) : null;
+ // A switch or reroute that still ends in the same place keeps what was already announced, so arrival isn't repeated.
+ const sameEnd = old && guide.active && r && r.geometry && r.geometry.length > 1 && A.metres([old.end().lat, old.end().lng], r.geometry[r.geometry.length - 1]) < 15;
+ guide.tracker = r && !r.illustrative && r.geometry.length > 1 ? new A.GuidanceTracker(r, {simple: !!state.prefs.simple, arrival: ar && {name: state.end.name, gap: ar.gap, mention: ar.mention, kind: ar.point.kind}, announced: sameEnd ? old.once : null}) : null;
  guide.last = null;
  updateSummary(); updateJourney();
 }
@@ -754,6 +758,15 @@ function updateJourney() {
   $('journey-distance').textContent = 'To route end: ' + fmtDist(t.length); $('journey-accuracy').textContent = 'GPS accuracy: —'; $('arrival-now').hidden = true; $('journey-message').hidden = false;
   return set(guide.active ? 'WAITING FOR GPS' : 'NOT STARTED', guide.active ? 'Waiting for your position. This can take a little while outdoors.' : 'Choose Start guidance to follow your approximate progress with GPS.');
  }
+ if (gpsStale()) {
+  // Signal lost: don't judge progress or arrival from an old position. Arrival needs fresh fixes again.
+  t.signalLost(); guide.last = {status: 'stale', stale: true, remaining: null, accuracy: lastGPS.accuracy, age: Math.round((Date.now() - lastGPS.t) / 1000)};
+  $('arrival-now').hidden = true; $('journey-message').hidden = false;
+  $('latest-instruction').textContent = 'Waiting for a new GPS position.';
+  $('journey-distance').textContent = 'To route end: —'; $('journey-accuracy').textContent = 'GPS accuracy: no recent fix';
+  return set('WAITING FOR GPS', lastGPS.t < (guide.startedAt || 0) ? 'Waiting for your position. This can take a little while outdoors.'
+   : 'No GPS update for about ' + guide.last.age + ' seconds, so your last position may be out of date. Pathway isn’t judging your progress until GPS returns.');
+ }
  const v = t.evaluate(lastGPS); guide.last = guide.active ? v : null;
  $('latest-instruction').textContent = v.latest;
  $('journey-distance').textContent = 'To route end: about ' + fmtDist(v.remaining);
@@ -774,7 +787,10 @@ function updateJourney() {
 }
 function gpsUpdate(p) {
  const lat = p.coords.latitude, lng = p.coords.longitude; if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
- lastGPS = {lat, lng, accuracy: Math.round(p.coords.accuracy || 0)}; guide.waitingAnnounced = false;
+ // t is when this page received the reading (device timestamps aren't always on the page's clock); the same reading
+ // delivered again (a cached fix, the map-load replay) keeps its time, so it isn't counted as a new one.
+ const ts = Number.isFinite(p.timestamp) ? p.timestamp : null, same = lastGPS && ts != null && ts === lastGPS.ts && lat === lastGPS.lat && lng === lastGPS.lng;
+ lastGPS = {lat, lng, accuracy: Math.round(p.coords.accuracy || 0), ts, t: same ? lastGPS.t : Date.now()}; guide.waitingAnnounced = false;
  if (map) {
   if (!gpsMarker) { const el = document.createElement('div'); el.className = 'gps-dot'; el.setAttribute('role', 'img'); el.setAttribute('aria-label', 'Your approximate location'); gpsMarker = new maplibregl.Marker({element: el}); }
   gpsMarker.setLngLat([lng, lat]).addTo(map);
@@ -794,7 +810,7 @@ function watchGPS() {
   const msg = gpsErrorText(err);
   $('gps-status').textContent = msg;
   // Only a refused permission ends guidance; "unavailable" and "timeout" are often temporary (indoors, under cover).
-  if (err && err.code !== 1) { if (!guide.waitingAnnounced) { guide.waitingAnnounced = true; notify('GPS is unavailable right now. Pathway will keep trying. ' + msg, {key: 'gps-wait', gap: 60000}); } return; }
+  if (err && err.code !== 1) { if (!guide.waitingAnnounced) { guide.waitingAnnounced = true; notify('GPS is unavailable right now. Pathway will keep trying. ' + msg, {key: 'gps-wait', gap: 60000}); } updateJourney(); return; }
   stopGuidance('Guidance stopped. ' + msg);
  }, {enableHighAccuracy: true, maximumAge: 3000, timeout: 20000});
 }
@@ -803,15 +819,17 @@ function startGuidance() {
  if (!guide.tracker) { notify('Choose a start and a destination first, then start guidance.', {force: true}); (state.start ? $('end-search') : $('start-search')).focus(); return; }
  if (!navigator.geolocation || !window.isSecureContext) { const m = gpsErrorText(null); $('gps-status').textContent = m; notify(m, {force: true, priority: 'high'}); return; }
  const r = state.routes[state.selected];
- guide.active = true; guide.paused = false; guide.waitingAnnounced = false; guide.tracker.reset(); setPause(false);
+ guide.active = true; guide.paused = false; guide.waitingAnnounced = false; guide.startedAt = Date.now(); guide.tracker.reset(); setPause(false);
  const ar = arrivalInfo(); // the arrival-point limit, once, in a sentence: details stay in the preview
  notify('Guidance started. ' + A.routeSummary(r) + ' First: ' + guide.tracker.firstInstruction() +
   ' Pathway uses approximate GPS and can’t detect crossings, obstacles or entrances.' + (ar && ar.mention ? ' ' + ar.spoken.split('. ')[0] + '.' : ''), {key: 'start' + Date.now()});
  watchGPS(); keepAwake(true); setFollowButton(true);
+ clearInterval(staleTimer); staleTimer = setInterval(() => { if (gpsStale() && !(guide.last && guide.last.stale)) updateJourney(); }, 5000); // notice a lost signal
  $('gps-status').textContent = 'Asking for your location…';
  updateJourney();
 }
 function stopGuidance(message) {
+ clearInterval(staleTimer); staleTimer = null;
  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
  const was = guide.active; watchId = null; guide.active = false; guide.resumeOnVisible = false; guide.paused = false;
  keepAwake(false); speaker.stop(); setFollowButton(false); setPause(false); highlightStep(-1);
@@ -1147,8 +1165,9 @@ const askActions = {
   planning: state.planning, exclude: state.exclude.length, guiding: guide.active,
   // Phase 7: the same Journey Preview and arrival details the planner shows, and the GPS guidance state (never guessed).
   preview: currentPreview(), arrival: state.routes.length ? arrivalInfo() : null, startNote: Arrival ? Arrival.startNote(state.routes[state.selected], state.start) : '',
-  guidance: {active: guide.active, hasFix: !!(guide.active && guide.last), status: guide.last ? guide.last.status : null,
-   remaining: guide.last ? guide.last.remaining : null, accuracy: guide.last ? guide.last.accuracy : null},
+  guidance: {active: guide.active, hasFix: !!(guide.active && guide.last && !guide.last.stale && !gpsStale()), stale: !!(guide.active && (gpsStale() || (guide.last && guide.last.stale))),
+   status: guide.last && !guide.last.stale ? guide.last.status : null, remaining: guide.last ? guide.last.remaining : null, accuracy: guide.last ? guide.last.accuracy : null,
+   age: lastGPS ? Math.round((Date.now() - lastGPS.t) / 1000) : null},
  }),
  search: q => P.search(q, {mode: 'submit'}), // explicit search: falls back to the backup service when Photon is busy
  setPlace(which, r) { selectPlace(which, r, {plan: false, announce: false}); return state[which]; },

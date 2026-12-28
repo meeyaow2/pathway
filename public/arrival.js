@@ -74,7 +74,10 @@ function describe(route, end, {exitsMeta} = {}) {
   const where = pointPhrase(end, point.kind);
   const gapSentence = mention
     ? 'The mapped walking route ends about ' + g + ' m from ' + where + ', measured in a straight line. Pathway can’t verify the connection between them' + (point.kind === 'exit' ? '.' : ' or the entrance.')
-    : 'The mapped walking route ends within about ' + ARRIVAL.mention + ' m of ' + where + '.';
+    // A small gap is still only "close to a map point": it says nothing about where the entrance is or whether it's usable.
+    : 'The mapped walking route ends within about ' + ARRIVAL.mention + ' m of ' + where + '. ' + (point.kind === 'exit'
+      ? 'That location doesn’t show whether the exit has a lift or step-free access.' : point.kind === 'station' ? 'That point isn’t an exit or an entrance.'
+      : 'That point isn’t an entrance, and Pathway can’t verify the entrance.');
   const entrance = point.kind === 'exit'
     ? {known: false, confidence: 'unknown', text: 'Whether ' + end.exit + ' has a lift or step-free access isn’t in open data. Check station signs or ask staff.'}
     : point.kind === 'station'
@@ -82,10 +85,10 @@ function describe(route, end, {exitsMeta} = {}) {
       : {known: false, confidence: 'unknown', text: 'Pathway has no entrance data for this place, so it can’t say where the entrance is or whether it’s step-free.'};
   // Short line for the preview and route summary; spoken line for audio mode (whole words, no symbols).
   const short = point.kind === 'exit'
-    ? (mention ? 'Route ends about ' + g + ' m from ' + end.exit + '’s official location.' : 'Route ends at ' + end.exit + '’s official location.') + ' Lift access at the exit isn’t known.'
+    ? (mention ? 'Route ends about ' + g + ' m from ' + end.exit + '’s official location.' : 'Route ends close to ' + end.exit + '’s official location.') + ' Lift access at the exit isn’t known.'
     : point.kind === 'station'
-      ? (mention ? 'Route ends about ' + g + ' m from the station centre.' : 'Route ends at the station centre.') + ' No exit chosen.'
-      : (mention ? 'Route ends about ' + g + ' m from ' + end.name + '’s map point.' : 'Route ends at ' + end.name + '’s map point.') + ' Entrance not verified.';
+      ? (mention ? 'Route ends about ' + g + ' m from the station centre.' : 'Route ends close to the station centre.') + ' No exit chosen.'
+      : (mention ? 'Route ends about ' + g + ' m from ' + end.name + '’s map point.' : 'Route ends close to ' + end.name + '’s map point.') + ' Entrance not verified.';
   const spoken = (mention ? 'The mapped route ends about ' + g + ' metres from ' + where + ', in a straight line. ' : 'The mapped route ends within about ' + ARRIVAL.mention + ' metres of ' + where + '. ')
     + (point.kind === 'exit' ? 'Lift or step-free access at this exit isn’t known.' : point.kind === 'station' ? 'No exit is chosen.' : 'The entrance hasn’t been verified.');
   return {name: end.name, address: end.address || '', point, routeEnd, gap: d, gapRounded: g, mention, entrance, short,

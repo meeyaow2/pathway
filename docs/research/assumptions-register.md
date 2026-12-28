@@ -52,7 +52,7 @@ they'd likely notice; **Low** = friction or wasted effort.
 | A26 | A short "Before you go" preview helps people decide whether to set off, without overwhelming them | Everyone, especially cognitive needs | Medium | Scenarios A, E explain-back |
 | A27 | "Route ends about 30 m from Paragon's map point" is understood as a straight-line gap with no route, not a walk Pathway has checked | Wheelchair users; blind and low-vision people | High | Scenario A explain-back; field walks |
 | A28 | "End of the mapped route" is understood as *not* arriving at a usable entrance | Blind and low-vision people; wheelchair users | High | Scenario B; accompanied field walks |
-| A29 | The arrival thresholds (80 m, 25 m, GPS ±30 m, two fixes) announce at a useful moment, neither too early nor too late | Blind and low-vision people | Medium | Accompanied field walks; device checklist |
+| A29 | The arrival thresholds (80 m, 25 m, GPS ±20 m, two readings 2–30 s apart) announce at a useful moment, neither too early nor too late | Blind and low-vision people | Medium | Accompanied field walks; device checklist |
 | A30 | Without entrance data, the arrival details are still worth having | Everyone | Medium | Scenario A comparison question; interview |
 
 ## Entries
@@ -253,7 +253,7 @@ they'd likely notice; **Low** = friction or wasted effort.
 
 ### A29. The arrival thresholds announce at a useful moment
 - **Group:** blind and low-vision people.
-- **Why it matters:** too early and people stop short; too late and the message is useless. The thresholds (80 m, 25 m, GPS ±30 m or better, two fixes in a row, 45 m to leave) are judgement, not measurement.
+- **Why it matters:** too early and people stop short; too late and the message is useless. The thresholds (80 m, 25 m, GPS ±20 m or better, two new readings 2–30 s apart, 30 s before a position counts as out of date, 45 m to leave) are judgement, not measurement. They were tightened in the pre-merge review (from ±30 m, and one reading within 10 m) to make an early message less likely; that also makes a late or missing one more likely, which only field walks can weigh.
 - **Current evidence:** design rationale; unit and browser tests with simulated positions. **No real-device GPS testing.**
 - **Risk if wrong — Medium.**
 - **How to validate:** the arrival checks in the [device checklist](device-accessibility-checklist.md#arrival-phase-7), then accompanied field walks recording where each message played.

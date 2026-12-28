@@ -43,10 +43,10 @@ In audio mode:
 | Low GPS accuracy | "GPS is imprecise, about 60 metres…" | At most once a minute |
 | Possibly off route | "You may be off the route, about 50 metres from it…" | High priority (interrupts), vibrates |
 | Back near route | "Back near the route." | Only after off-route or low accuracy |
-| Nearing the route end | "You’re approaching the end of the mapped route for Paragon, about 70 metres away." | Once per guidance session, at 80 m or less |
-| End of the mapped route | "You’ve reached the end of the mapped route, as far as GPS can tell. The entrance to Paragon hasn’t been verified. The destination’s map point is about 30 metres from the route end, in a straight line…" | Once per session; needs GPS ±30 m or better on two fixes in a row. Never says "arrived" or names an entrance. See [journey-preview.md](journey-preview.md#approaching-and-reaching-the-route-end) |
+| Approaching the route end | "You appear to be about 60 metres from the end of the mapped route for Paragon." (With GPS worse than ±20 m, no distance.) | Once per guidance session, at 80 m or less on two readings |
+| Near the route end | "You appear to be near the end of the mapped route. GPS can be wrong, especially near tall buildings. The entrance to Paragon hasn’t been verified. The destination’s map point is about 30 metres from the route end, in a straight line…" | Once per session, also across a reroute to the same place; needs GPS ±20 m or better on two new readings 2–30 s apart. Never says "arrived" or names an entrance. See [journey-preview.md](journey-preview.md#approaching-and-reaching-the-route-end) |
 | Milestones | "About 500 metres to go." | 2 km / 1 km / 500 m / 250 m |
-| GPS unavailable | "GPS is unavailable right now. Pathway will keep trying…" | Only refused permission stops guidance |
+| GPS unavailable | "GPS is unavailable right now. Pathway will keep trying…" | Only refused permission stops guidance. After 30 s without a reading, progress and arrival aren't judged until GPS returns |
 
 Distances are rounded for speech: 10 m steps below 100 m, 50 m below 500 m, then 100 m.
 

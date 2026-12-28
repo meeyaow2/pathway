@@ -60,7 +60,7 @@ const NO_CLAIM = /\b(accessible entrance is|step-free entrance|you have arrived|
     ok('A: nothing claims an entrance, arrival or safety', !NO_CLAIM.test(pv + det));
     ok('A: last direction says it is the end of the mapped route, not an arrival', /^End of the mapped route\./.test(f.last.instruction) && f.last.kind === 'arrive', f.last.instruction);
     const acc = (await p.locator('.access-details[data-i="0"]').textContent()).replace(/\s+/g, ' '); // the route card's collapsed details
-    ok('A: accessibility summary uses the same arrival wording', f.mention ? acc.includes('Ends about ' + f.gapRounded + ' m from the destination’s map point') : /Ends at the destination’s map point/.test(acc), acc.slice(-300));
+    ok('A: accessibility summary uses the same arrival wording', f.mention ? acc.includes('Ends about ' + f.gapRounded + ' m from the destination’s map point') : /Ends close to the destination’s map point/.test(acc), acc.slice(-300));
     // The other route option: preview follows the selection.
     const cards = p.locator('.route-card');
     if (await cards.count() > 1) {
@@ -132,24 +132,56 @@ const NO_CLAIM = /\b(accessible entrance is|step-free entrance|you have arrived|
     ok('F: "To route end" replaces "Remaining"', /^To route end:/.test(await p.locator('#journey-distance').innerText()));
     const geo = await p.evaluate(() => { const s = window.__pathway.state, g = s.routes[s.selected].geometry; return g; });
     const n = geo.length, at = i => ({latitude: geo[i][0], longitude: geo[i][1]});
-    // Approach: a few points before the end, then two good fixes at the end.
+    const badge = () => p.locator('#journey-badge').innerText();
+    const saidNear = () => p.evaluate(() => window.__spoken.filter(t => /You appear to be near the end of the mapped route/.test(t)).length);
+    const fix = async (pos, accuracy, wait = 2200) => { await c.setGeolocation({...pos, accuracy}); await p.waitForTimeout(wait); };
+    const end = at(n - 1), off = (dLat, dLng = 0) => ({latitude: geo[n - 1][0] + dLat, longitude: geo[n - 1][1] + dLng});
+    // Approach: a point about 8% of the route before the end, then fixes at the end.
     const near = Math.max(0, n - 1 - Math.ceil(n * 0.08));
-    await c.setGeolocation({...at(near), accuracy: 8}); await p.waitForTimeout(1200);
-    await c.setGeolocation({...at(n - 1), accuracy: 40}); await p.waitForTimeout(1200);
-    const fuzzy = await p.locator('#journey-badge').innerText();
-    ok('F: imprecise GPS at the end does not count as reaching it', fuzzy !== 'END OF MAPPED ROUTE', fuzzy + ' / ' + await p.locator('#journey-message').innerText());
-    await c.setGeolocation({...at(n - 1), accuracy: 6}); await p.waitForTimeout(1200);
-    await c.setGeolocation({latitude: geo[n - 1][0] + 0.00001, longitude: geo[n - 1][1], accuracy: 6});
-    await p.waitForFunction(() => document.getElementById('journey-badge').textContent === 'END OF MAPPED ROUTE', null, {timeout: 15000}).catch(() => {});
-    ok('F: route end reached with good GPS', await p.locator('#journey-badge').innerText() === 'END OF MAPPED ROUTE', await p.locator('#journey-badge').innerText());
+    await fix(at(near), 8);
+    await fix(end, 40); await fix(off(0.00001), 40);
+    const fuzzy = await badge();
+    ok('F: imprecise GPS (±40 m) at the end does not count as being near it', fuzzy !== 'NEAR ROUTE END', fuzzy + ' / ' + await p.locator('#journey-message').innerText());
+    await fix(end, 25); await fix(off(0.00001), 25);
+    ok('F: GPS ±25 m at the end is still too imprecise', await badge() !== 'NEAR ROUTE END', await badge());
+    // One good fix is not enough on its own; a second, independent one is.
+    await fix(end, 6);
+    ok('F: a single good fix at the end does not count', await badge() !== 'NEAR ROUTE END' && (await saidNear()) === 0, await badge());
+    await c.setGeolocation({...off(0.00001), accuracy: 6});
+    await p.waitForFunction(() => document.getElementById('journey-badge').textContent === 'NEAR ROUTE END', null, {timeout: 15000}).catch(() => {});
+    ok('F: two good fixes a couple of seconds apart: "near the route end"', await badge() === 'NEAR ROUTE END', await badge());
     const box = await text(p, '#arrival-now');
-    ok('F: arrival notice names the destination, says the entrance isn’t verified and offers details', await p.locator('#arrival-now').isVisible() && /^Paragon\./.test(box) && /hasn’t been verified/.test(box) && /Arrival details/.test(box), box);
+    ok('F: arrival notice names the destination, says it only appears near, the entrance isn’t verified, and offers details', await p.locator('#arrival-now').isVisible() && /^Paragon\. You appear to be near the end of the mapped route/.test(box) && /hasn’t been verified/.test(box) && /Arrival details/.test(box), box);
     spoken = await p.evaluate(() => window.__spoken);
-    const arrivedSaid = spoken.filter(t => /You’ve reached the end of the mapped route/.test(t));
-    ok('F: arrival announced once, cautiously', arrivedSaid.length === 1 && /as far as GPS can tell/.test(arrivedSaid[0]) && !NO_CLAIM.test(arrivedSaid[0]), arrivedSaid.join(' | '));
+    const arrivedSaid = spoken.filter(t => /You appear to be near the end of the mapped route/.test(t));
+    ok('F: arrival announced once, as an appearance, never as proof', arrivedSaid.length === 1 && /GPS can be wrong/.test(arrivedSaid[0]) && !NO_CLAIM.test(arrivedSaid[0]) && !/as far as GPS can tell|You’ve reached/.test(arrivedSaid[0]), arrivedSaid.join(' | '));
     ok('F: no turn instruction spoken for the final "arrive" step', !spoken.some(t => /^In about .*End of the mapped route/.test(t) || /You have arrived|Your destination is on the/.test(t)), spoken.slice(-3).join(' | '));
-    await c.setGeolocation({latitude: geo[n - 1][0] + 0.00005, longitude: geo[n - 1][1], accuracy: 7}); await p.waitForTimeout(1200);
-    ok('F: GPS jitter at the end does not repeat the announcement', (await p.evaluate(() => window.__spoken.filter(t => /You’ve reached the end of the mapped route/.test(t)).length)) === 1);
+    // Drift: jitter around the end, out past 45 m (about 0.0005° ≈ 55 m) and back.
+    for (const [d, a] of [[0.00005, 7], [-0.00012, 12], [0.0002, 15], [0.0005, 9], [0.00001, 6], [0, 6]]) await fix(off(d), a, 1300);
+    ok('F: GPS drift and repeated threshold crossings do not repeat the announcement', (await saidNear()) === 1, String(await saidNear()));
+    // Temporary signal loss: no new fix for over 30 s (the page's clock is moved on) stops judging arrival.
+    await p.evaluate(() => { window.__realNow = Date.now; Date.now = () => window.__realNow.call(Date) + 45000; });
+    await p.waitForFunction(() => document.getElementById('journey-badge').textContent === 'WAITING FOR GPS', null, {timeout: 8000}).catch(() => {});
+    const lost = await text(p, '#journey-message');
+    ok('F: signal loss: the last position is treated as out of date, not as still near the end', await badge() === 'WAITING FOR GPS' && /may be out of date/.test(lost) && await p.locator('#arrival-now').isHidden(), (await badge()) + ' / ' + lost);
+    await p.click('.tabbar [data-page=ask]'); await p.waitForSelector('#ask-log .msg-pathway');
+    const askNow = async q => { const k = await p.locator('#ask-log .msg-pathway').count(); await p.fill('#ask-input', q); await p.press('#ask-input', 'Enter');
+      await p.waitForFunction(k => document.querySelectorAll('#ask-log .msg-pathway').length > k, k, {timeout: 30000}); return text(p, '#ask-log .msg-pathway:last-child'); };
+    const staleAsk = await askNow('Have I arrived?');
+    ok('F/E: during signal loss Ask doesn’t say you’ve arrived', /hasn’t had a GPS update/.test(staleAsk) && !NO_CLAIM.test(staleAsk), staleAsk.slice(0, 200));
+    await p.click('.tabbar [data-page=planner]');
+    // Signal returns (the clock is put back, so new fixes are current): arrival needs fresh fixes again, and isn't announced twice.
+    await p.evaluate(() => { Date.now = window.__realNow; });
+    await fix(off(0.00001), 6); await fix(end, 6);
+    ok('F: after signal returns, two fresh fixes give "near the route end" again, without a second announcement', await badge() === 'NEAR ROUTE END' && (await saidNear()) === 1, (await badge()) + ' / ' + await saidNear());
+    // Route switching: a reroute from here ends in the same place, so arrival isn't announced again.
+    const before = await p.evaluate(() => window.__spoken.length);
+    if (await p.locator('#journey-recalculate').isEnabled()) {
+      await p.locator('#journey-recalculate').click();
+      await p.waitForFunction(n => window.__spoken.length > n, before, {timeout: 30000}).catch(() => {});
+      await fix(end, 6); await fix(off(0.00001), 6);
+      ok('F: rerouting near the end does not repeat the arrival announcement', (await saidNear()) === 1, (await p.evaluate(n => window.__spoken.slice(n), before)).join(' | ').slice(0, 300));
+    }
     await p.locator('#arrival-review').click();
     ok('F: "Arrival details" opens the details and moves focus to them', await p.locator('#preview-more').evaluate(d => d.open) && await p.evaluate(() => document.activeElement.id) === 'arrival-heading');
     // E (with GPS): Ask Pathway reads the same guidance state.
@@ -157,7 +189,7 @@ const NO_CLAIM = /\b(accessible entrance is|step-free entrance|you have arrived|
     const ask = async q => { const k = await p.locator('#ask-log .msg-pathway').count(); await p.fill('#ask-input', q); await p.press('#ask-input', 'Enter');
       await p.waitForFunction(k => document.querySelectorAll('#ask-log .msg-pathway').length > k, k, {timeout: 30000}); return text(p, '#ask-log .msg-pathway:last-child'); };
     const arr = await ask('Have I reached my destination?');
-    ok('E/F: Ask uses the GPS guidance state and stays cautious', /As far as GPS can tell \(±\d+ m\), you’re at the end of the mapped route to Paragon/.test(arr) && !NO_CLAIM.test(arr), arr.slice(0, 240));
+    ok('E/F: Ask uses the GPS guidance state and stays cautious', /Your last GPS position \(±\d+ m\) suggests you’re near the end of the mapped route to Paragon\. That isn’t proof/.test(arr) && !NO_CLAIM.test(arr), arr.slice(0, 240));
     ok('D/F: no JavaScript errors', errs.length === 0, errs.join(' | '));
     await c.close();
   }

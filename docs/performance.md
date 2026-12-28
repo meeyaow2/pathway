@@ -70,7 +70,7 @@ MAPSTYLE=liberty ONLY=mobile node tests/perf.js 2   # force a basemap or a profi
 | | Map loaded | 3.2–3.3 s | 3.3–3.4 s |
 | Both | App files | 9 files, 82 KB compressed | 10 files, 91 KB compressed |
 
-`arrival.js` (4 KB compressed) first loaded as a deferred script, which made mobile "search usable" about 170 ms slower because the first screen waited for one more request. It now loads straight after start-up, alongside the map, and the planner waits for it only before building the accessibility summary. The remaining ~40 ms on the throttled phone is the extra code in `app.js`, `ask.js` and `audio.js`. No dependencies were added.
+`arrival.js` (4 KB compressed) first loaded as a deferred script, which made mobile "search usable" about 170 ms slower because the first screen waited for one more request. It now loads straight after start-up, alongside the map, and the planner waits for it only before building the accessibility summary. The remaining ~40 ms on the throttled phone is the extra code in `app.js`, `ask.js` and `audio.js`. No dependencies were added. After the pre-merge arrival review (one run of 3, same method): mobile search usable 0.90 s, map loaded 5.05 s, app files 93 KB compressed, so within run-to-run noise.
 
 **Map style switching** reuses the single map instance; the browser test checks that the map is created exactly once. Styles are applied with `setStyle(…, {diff: false})`. The default "diff" mode silently dropped the route and report layers, because it doesn't fire `style.load`. That was a bug, now fixed.
 

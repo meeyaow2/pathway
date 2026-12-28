@@ -622,7 +622,7 @@ function distanceReply(snap) {
   const i = snap.selected, r = snap.routes[i], other = snap.routes.length > 1 ? snap.routes[i === 0 ? 1 : 0] : null, g = snap.guidance || {}, ar = snap.arrival;
   const paras = ['The ' + r.label.toLowerCase() + ' is about ' + fmtDist(r.distance_m) + ', about ' + fmtTime(r.duration_s) + ' at the pace the router assumes.' +
     (other && !r.sameAs ? ' The ' + other.label.toLowerCase() + ' is about ' + fmtDist(other.distance_m) + ', ' + fmtTime(other.duration_s) + '.' : '')];
-  if (g.active && g.hasFix && g.status !== 'low_accuracy' && g.status !== 'off_route') paras.push(g.status === 'arrived' ? 'GPS puts you at the end of the mapped route.' : 'From your last GPS position, about ' + fmtDist(g.remaining) + ' is left to the end of the mapped route (GPS ±' + Math.round(g.accuracy) + ' m).');
+  if (g.active && g.hasFix && g.status !== 'low_accuracy' && g.status !== 'off_route') paras.push(g.status === 'arrived' ? 'By GPS, you appear to be near the end of the mapped route.' : 'From your last GPS position, about ' + fmtDist(g.remaining) + ' is left to the end of the mapped route (GPS ±' + Math.round(g.accuracy) + ' m).');
   return {paras, note: 'Distances are along the mapped route.' + (ar && ar.mention ? ' It ends about ' + ar.gapRounded + ' m from ' + (ar.point.kind === 'place' ? 'the destination’s map point' : ar.point.kind === 'exit' ? 'the exit’s official location' : 'the station centre') + ', in a straight line; that last part isn’t mapped or included.' : ''), actions: []};
 }
 function routeEndReply(snap) {
@@ -643,12 +643,13 @@ function arrivedReply(snap) {
   const limit = 'Even at the end of the mapped route, Pathway can’t confirm that you’ve reached ' + (ar && ar.point.kind === 'exit' ? 'the exit' : 'an entrance') + '.';
   if (!route) return {kind: 'nodata', paras: ['There’s no route yet, so I can’t check. Plan a route and start guidance, and Pathway can follow your approximate GPS position.'], actions: []};
   if (!g.active) return {kind: 'nodata', paras: ['Guidance isn’t running, so Pathway isn’t following your position and I can’t say whether you’ve arrived.', limit], actions: [{do: 'guidance', label: 'Open journey guidance'}]};
+  if (g.stale) return {kind: 'nodata', paras: ['Pathway hasn’t had a GPS update' + (g.age ? ' for about ' + g.age + ' seconds' : ' for a while') + ', so your last position may be out of date and I can’t say whether you’ve arrived.', limit], actions: []};
   if (!g.hasFix) return {kind: 'nodata', paras: ['Pathway doesn’t have a GPS position yet, so I can’t say whether you’ve arrived.', limit], actions: []};
-  const acc = Math.round(g.accuracy);
+  const acc = Math.round(g.accuracy), notProof = ' That isn’t proof: GPS can be wrong by more than it reports, especially near tall buildings.';
   const paras = {
-    arrived: ['As far as GPS can tell (±' + acc + ' m), you’re at the end of the mapped route to ' + name + '.' + (ar ? ' ' + ar.entrance.text : ''), ar && ar.mention ? ar.sentence : limit],
-    approaching: ['Not yet, as far as GPS can tell: about ' + fmtDist(g.remaining) + ' to the end of the mapped route (GPS ±' + acc + ' m).', limit],
-    on_route: ['Not yet: about ' + fmtDist(g.remaining) + ' along the route to the end of the mapped route (GPS ±' + acc + ' m).', limit],
+    arrived: ['Your last GPS position (±' + acc + ' m) suggests you’re near the end of the mapped route to ' + name + '.' + notProof + (ar ? ' ' + ar.entrance.text : ''), ar && ar.mention ? ar.sentence : limit],
+    approaching: ['Probably not yet: your last GPS position (±' + acc + ' m) is about ' + fmtDist(g.remaining) + ' from the end of the mapped route.', limit],
+    on_route: ['Not yet: your last GPS position (±' + acc + ' m) is about ' + fmtDist(g.remaining) + ' along the route from the end of the mapped route.', limit],
     low_accuracy: ['GPS accuracy is about ' + acc + ' m, too imprecise to tell where you are on the route.', limit],
     off_route: ['You seem to be away from the route, so I can’t say whether you’ve arrived. You can reroute from the planner.', limit],
   }[g.status] || ['I can’t tell from the GPS position.', limit];

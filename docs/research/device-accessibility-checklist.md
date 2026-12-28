@@ -74,8 +74,10 @@ Run these with the same AT, after the main flow, on a route that ends at a build
 | AR2 | Choose "Read aloud" | The preview is spoken once, by one voice (Pathway's or the screen reader's, not both), and says the entrance isn't verified. Nothing long is spoken before you ask. |
 | AR3 | Open "Arrival details, directions and sources" | The expanded state is announced; Destination, map point, Route ends, Entrance and Sources are read as label and value. |
 | AR4 | In Ask, send "Where does this route end?" and "Have I reached my destination?" | The first gives the same gap as the preview; the second says guidance isn't running and doesn't claim arrival. |
-| AR5 | Start guidance and walk towards the end of the route | "You're approaching the end of the mapped route…" plays once, at roughly 80 m. Note where it played. |
-| AR6 | Reach the end of the route | "You've reached the end of the mapped route, as far as GPS can tell…" plays once, and only with GPS ±30 m or better. Note the distance to the real entrance, and whether the message was understood. |
+| AR5 | Start guidance and walk towards the end of the route | "You appear to be about … from the end of the mapped route…" plays once, at roughly 80 m. Note where it played and the distance it gave. |
+| AR6 | Reach the end of the route | "You appear to be near the end of the mapped route…" plays once, and only with GPS ±20 m or better. Note how far you really were from the route end and from the entrance, and whether "appear" was understood as uncertain. |
+| AR6a | Stand still near the end for a minute, then walk 60 m away and back | No second announcement. Note any flicker between APPROACHING ROUTE END and NEAR ROUTE END. |
+| AR6b | Lose signal near the end (an underpass, a covered walkway) for over 30 s | The panel shows WAITING FOR GPS and that the position may be out of date; nothing says you're near the end until GPS returns. |
 | AR7 | Choose "Arrival details" in the guidance panel | Focus moves to the Arrival details heading. |
 
 ## iPhone

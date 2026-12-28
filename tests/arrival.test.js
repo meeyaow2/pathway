@@ -34,8 +34,26 @@ test('a small gap is not reported as a gap, and still says the entrance isn’t 
   const close = {...paragon, lat: 1.30382, lng: 103.83532};
   const a = Ar.describe(route, close);
   assert.ok(!a.mention);
-  assert.match(a.sentence, /ends within about 15 m of the map point for Paragon\.$/);
-  assert.match(a.short, /Route ends at Paragon’s map point\. Entrance not verified\./);
+  assert.strictEqual(a.sentence, 'The mapped walking route ends within about 15 m of the map point for Paragon. That point isn’t an entrance, and Pathway can’t verify the entrance.');
+  assert.strictEqual(a.short, 'Route ends close to Paragon’s map point. Entrance not verified.');
+});
+
+test('a zero gap never implies the entrance is there, accessible or verified', () => {
+  const exact = {...paragon, lat: route.geometry[2][0], lng: route.geometry[2][1]};
+  const a = Ar.describe(route, exact);
+  assert.ok(a.gap < 0.5 && !a.mention);
+  const all = [a.sentence, a.short, a.spoken, a.point.text, a.entrance.text].join(' ');
+  assert.match(all, /isn’t an entrance/); assert.match(all, /Entrance not verified/); assert.match(a.spoken, /The entrance hasn’t been verified/);
+  assert.doesNotMatch(all, /\b(at the entrance|entrance is (here|accessible|step-free)|accessible entrance|step-free entrance|verified entrance|you have arrived|ends at (Paragon|the entrance))\b/i);
+  assert.strictEqual(a.entrance.known, false); assert.strictEqual(a.entrance.confidence, 'unknown');
+  const sum = Access.summarise(route, {edges: [E('footway', 400)]}, {end: exact, arrival: a});
+  const end = sum.items.find(i => i.key === 'end-entrance');
+  assert.strictEqual(end.confidence, 'unknown'); assert.match(end.text, /^Ends close to the destination’s map point, not at a specific entrance\. Entrance data isn’t available/);
+  const p = Ar.preview({start, end: exact, route, summary: sum, arrival: a});
+  assert.strictEqual(p.arrival.confidence, 'unknown', 'a small gap is still "unknown", never "verified"');
+  const exitExact = Ar.describe(route, {name: 'Somerset MRT Station, Exit B', station: 'Somerset MRT Station', exit: 'Exit B', lat: exact.lat, lng: exact.lng});
+  assert.match(exitExact.sentence, /doesn’t show whether the exit has a lift or step-free access/);
+  assert.match(exitExact.short, /Lift access at the exit isn’t known/);
 });
 
 test('missing entrance data is stated plainly for every kind of destination', () => {
@@ -45,7 +63,7 @@ test('missing entrance data is stated plainly for every kind of destination', ()
   assert.strictEqual(exit.point.kind, 'exit'); assert.strictEqual(exit.point.confidence, 'verified');
   assert.match(exit.point.source, /LTA .* updated 2026-10-16/);
   assert.match(exit.entrance.text, /lift or step-free access isn’t in open data/);
-  assert.match(exit.short, /Route ends at Exit B’s official location\. Lift access at the exit isn’t known\./);
+  assert.match(exit.short, /Route ends close to Exit B’s official location\. Lift access at the exit isn’t known\./);
   const station = Ar.describe(route, {name: 'Somerset MRT Station', station: 'Somerset MRT Station', lat: 1.3010, lng: 103.8390});
   assert.strictEqual(station.point.kind, 'station'); assert.match(station.point.text, /isn’t an exit or an entrance/);
   const approx = Ar.describe(route, {...paragon, approximate: true});
@@ -134,10 +152,13 @@ test('which exit: the chosen exit, with what open data doesn’t say', () => {
 test('“have I arrived?” never says yes without guidance and a GPS fix, and never confirms an entrance', () => {
   assert.match(Ask.arrivedReply(snap()).paras[0], /Guidance isn’t running/);
   assert.match(Ask.arrivedReply(snap({guidance: {active: true, hasFix: false}})).paras[0], /doesn’t have a GPS position yet/);
-  assert.match(Ask.arrivedReply(snap({guidance: {active: true, hasFix: true, status: 'on_route', remaining: 300, accuracy: 12}})).paras[0], /^Not yet: about 300 m/);
+  assert.match(Ask.arrivedReply(snap({guidance: {active: true, hasFix: true, status: 'on_route', remaining: 300, accuracy: 12}})).paras[0], /^Not yet: your last GPS position \(±12 m\) is about 300 m/);
   assert.match(Ask.arrivedReply(snap({guidance: {active: true, hasFix: true, status: 'low_accuracy', remaining: 20, accuracy: 70}})).paras[0], /too imprecise/);
   const yes = Ask.arrivedReply(snap({guidance: {active: true, hasFix: true, status: 'arrived', remaining: 8, accuracy: 9}}));
-  assert.match(yes.paras[0], /^As far as GPS can tell \(±9 m\), you’re at the end of the mapped route to Paragon\. Pathway has no entrance data/);
+  assert.match(yes.paras[0], /^Your last GPS position \(±9 m\) suggests you’re near the end of the mapped route to Paragon\. That isn’t proof: GPS can be wrong by more than it reports, especially near tall buildings\. Pathway has no entrance data/);
+  const stale = Ask.arrivedReply(snap({guidance: {active: true, hasFix: false, stale: true, age: 45, status: null}}));
+  assert.match(stale.paras[0], /hasn’t had a GPS update for about 45 seconds, so your last position may be out of date/);
+  assert.match(Ask.distanceReply(snap({guidance: {active: true, hasFix: true, status: 'arrived', remaining: 6, accuracy: 8}})).paras[1], /^By GPS, you appear to be near the end of the mapped route\.$/);
   assert.strictEqual(yes.paras[1], arrival.sentence);
   for (const g of [{active: false}, {active: true, hasFix: true, status: 'arrived', remaining: 5, accuracy: 5}])
     assert.doesNotMatch(Ask.replyText(Ask.arrivedReply(snap({guidance: g}))), /(^|\. )(Yes|You have arrived|You’ve arrived|You’ve reached the entrance)\b/);
