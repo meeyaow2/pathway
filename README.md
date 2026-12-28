@@ -82,6 +82,7 @@ The website source lives in [`public/`](public/), with design and research notes
 | [Deployment](docs/deployment.md) | GitHub Pages workflow, the artifact failure root cause, service-worker updates |
 | [Product experience audit](docs/product-experience.md) | Phase 4 audit, five priorities, before/after, scenarios, assumptions to test, data gaps |
 | [Usability validation (Phase 5)](docs/research/README.md) | Assumptions register, research plan, participant materials, device and field checklists, Singapore data review, evidence audit |
+| [Phone preview](docs/phone-preview.md) | Testing an unmerged branch on a phone through a temporary HTTPS tunnel, and removing it afterwards |
 | [Journey Preview and arrival](docs/journey-preview.md) | Phase 7: "Before you go", where routes really end, arrival states, entrance-data limits, tests |
 | [Ask Pathway](docs/ask-pathway.md) | The experimental rule-based conversation: what it understands, limits, accessibility design, testing |
 | [Phase 6 feasibility](docs/research/phase-6-feasibility.md) | Audit, OpenAI API feasibility, costs and security, future AI architecture, voice input |
@@ -97,7 +98,7 @@ node tests/serve.js
 
 Open http://127.0.0.1:8765/pathway/. This mimics GitHub Pages: it serves under the `/pathway/` path with gzip compression and the same cache lifetime.
 
-Any static server also works, for example `python3 -m http.server 8765 -d public`. Add `?mode=audio` to open audio mode directly.
+Any static server also works, for example `python3 -m http.server 8765 -d public`. Add `?mode=audio` to open audio mode directly. To open a branch on a phone (GPS needs HTTPS), see [Phone preview](docs/phone-preview.md).
 
 ### Run tests
 

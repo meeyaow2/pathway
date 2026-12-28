@@ -12,7 +12,9 @@ replace this checklist.
 
 ## How to record results
 
-Make a copy of this file per test run, named for example `device-runs/2027-01-10-iphone13-voiceover.md`. Fill in the
+Make a copy of this file per test run, named for example `device-runs/2027-01-10-iphone13-voiceover.md`. For the
+Phase 7 arrival checks, use the [device run template](templates/device-run-phase7.md) instead. To test an unmerged
+branch on a phone, see the [phone preview guide](../phone-preview.md). Fill in the
 header, then mark each check **Pass**, **Fail**, **Partial** or **Not tested**, with a note. Fail and Partial need what
 happened, what was expected, and the AT output if relevant. Never mark something Pass that you didn't do.
 
