@@ -82,7 +82,7 @@ The website source lives in [`public/`](public/), with design and research notes
 | [Deployment](docs/deployment.md) | GitHub Pages workflow, the artifact failure root cause, service-worker updates |
 | [Product experience audit](docs/product-experience.md) | Phase 4 audit, five priorities, before/after, scenarios, assumptions to test, data gaps |
 | [Usability validation (Phase 5)](docs/research/README.md) | Assumptions register, research plan, participant materials, device and field checklists, Singapore data review, evidence audit |
-| [Phone preview](docs/phone-preview.md) | Testing an unmerged branch on a phone through a temporary HTTPS tunnel, and removing it afterwards |
+| [Phone preview](docs/phone-preview.md) | Testing an unmerged branch on a phone: the hosted `/phase7-preview/` and `/phase8-preview/` folders (how they're kept apart from the live site, updated and removed), or a temporary HTTPS tunnel |
 | [Journey Preview and arrival](docs/journey-preview.md) | Phase 7: "Before you go", where routes really end, arrival states, entrance-data limits, tests |
 | [Personalised planning (Phase 8)](docs/personalised-planning.md) | Saved journey preferences, what each one really does, storage and migration, exits, suggestions and comparison, measurements |
 | [Ask Pathway](docs/ask-pathway.md) | The experimental rule-based conversation: what it understands, limits, accessibility design, testing |

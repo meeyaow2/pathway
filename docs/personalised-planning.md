@@ -121,10 +121,13 @@ Same journey and method as the audit, local server, emulated devices.
 | Actions to compare routes | 0 (cards) | 0 (cards), 1 for the side-by-side table |
 | Planner path in `tests/ask-compare.js` | 7 taps | 7 taps |
 | App files on first load | 10 files, 94 KB compressed | 11 files, 102 KB compressed |
-| Phone search usable (4× CPU, slow 4G, median of 3, back to back) | 0.90 s | 1.08 s |
+| Phone search usable (4× CPU, slow 4G, median of 5, back to back) | 0.89 s | 0.94 s (1.07 s before the fix below) |
+| Phone first paint | 0.71 s | 0.73 s |
 | Phone first paint / map loaded | 0.72 / 5.13 s | 0.72 / 5.10 s |
 
-The panel is only about 10% shorter: the Journey Preview, guidance and directions are still there once a route exists. Search becomes usable **about 0.18 s later on the slow phone profile**. About 70 ms of that is the extra request for `prefs.js` (measured by joining it to `app.js` in a test copy); the rest is the larger `app.js`. It's kept as a separate file so it can be unit-tested. Desktop is unchanged (0.11 s).
+The panel is only about 10% shorter: the Journey Preview, guidance and directions are still there once a route exists.
+
+**Startup.** Phase 8 first made search usable about 0.18 s later on the slow phone profile. Throttling CPU and network separately showed it was all network: with CPU throttling alone both versions were ready in about 0.18 s. The local test server, like many hosts, uses HTTP/1.1, which allows 6 connections per host. `prefs.js` became the 7th startup request, so the `app.js` request waited for a free connection (it started 320 ms later). A `<link rel="preload">` for `app.js` straight after the stylesheet starts it first. On the slow profile that gave 0.94 s instead of 1.07 s, first paint about 30 ms later, and map loading unchanged within noise. The remaining 0.05 s is the 8 KB of extra compressed code. GitHub Pages uses HTTP/2, which has no such connection limit, so the difference there is expected to be smaller; see [the hosted preview measurements](phone-preview.md#hosted-previews-on-github-pages).
 
 ## Tests
 
