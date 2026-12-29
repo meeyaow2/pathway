@@ -76,8 +76,62 @@ jobs:
           test -f public/phase7-preview/sw.js
           # Assert the normal website's tracked files are untouched by the preview preparation.
           git diff --exit-code -- public/ ':(exclude)public/sw.js'
+      # Second isolated preview: Phase 8 (PR #9, which builds on Phase 7). Pinned; never copied over the live app or
+      # the Phase 7 preview. Update or remove: docs/phone-preview.md ("Hosted previews on GitHub Pages").
+      - name: Checkout reviewed Phase 8 preview commit
+        uses: actions/checkout@v5
+        with:
+          ref: 05148607292526f5e493fa5f28870a2f46dc8400
+          path: phase8-src
+          persist-credentials: false
+      - name: Prepare separate Phase 8 preview folder
+        shell: bash
+        run: |
+          find public/phase7-preview -type f -print0 | sort -z | xargs -0 sha256sum > "$RUNNER_TEMP/phase7.sum"
+          mkdir -p public/phase8-preview
+          cp -a phase8-src/public/. public/phase8-preview/
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          root = Path('public/phase8-preview')
+          # One GitHub Pages origin serves the live app and both previews: give Phase 8 its own storage and cache names.
+          names = [('pathway-v3', 'pathway-phase8-v3'), ('pathway-v2', 'pathway-phase8-v2'),
+                   ('pathway-demo-reports', 'pathway-phase8-demo-reports'),
+                   ("'pathway-shell-", "'pathway-phase8-shell-"), ("'pathway-vendor-", "'pathway-phase8-vendor-"),
+                   ("'pathway-tiles-", "'pathway-phase8-tiles-"), ("'pw-s:'", "'pw8-s:'"), ("'pw-n:'", "'pw8-n:'")]
+          for path in root.glob('*.js'):
+              data = path.read_text()
+              for old, new in names:
+                  data = data.replace(old, new)
+              # Fail the build if any live-site storage or cache name is left.
+              left = re.findall(r"'pathway-(?:v[23]|demo-reports|shell-|vendor-|tiles-)|'pw-[sn]:'", data)
+              assert not left, (path.name, left)
+              path.write_text(data)
+          sw = root / 'sw.js'
+          sw.write_text(sw.read_text().replace('__BUILD__', '05148607'))
+          index = root / 'index.html'
+          html = index.read_text().replace('<meta name="viewport"', '<meta name="robots" content="noindex,nofollow">\n<meta name="viewport"', 1)
+          # Hosting glue, not part of the app: on a first visit the live site's service worker (scope /pathway/) handles
+          # this page and stores it as its offline copy of the live home page. Ask that worker to fetch the live page
+          # again, so its offline copy is the live site's own page.
+          (root / 'preview-guard.js').write_text(
+              "(function () { var sw = navigator.serviceWorker, live = new URL('../', location.href).href;\n"
+              "  if (!sw || !sw.controller || sw.controller.scriptURL !== live + 'sw.js') return;\n"
+              "  addEventListener('load', function () { fetch(live, {cache: 'no-cache'}).catch(function () {}); });\n})();\n")
+          html = html.replace('</body>', '<script src="preview-guard.js" async></script>\n</body>', 1)
+          index.write_text(html)
+          PY
+          grep -q 'src="preview-guard.js"' public/phase8-preview/index.html
+          test -f public/phase8-preview/index.html
+          test -f public/phase8-preview/prefs.js
+          test -f public/phase8-preview/arrival.js
+          grep -q 'pathway-phase8-shell-' public/phase8-preview/sw.js
+          grep -q 'name="robots" content="noindex,nofollow"' public/phase8-preview/index.html
+          # The live website and the Phase 7 preview must be untouched by the Phase 8 preparation.
+          git diff --exit-code -- public/ ':(exclude)public/sw.js'
+          sha256sum --quiet -c "$RUNNER_TEMP/phase7.sum"
       - name: Preview app syntax check
-        run: for f in public/phase7-preview/*.js; do node --check "$f"; done
+        run: for f in public/phase7-preview/*.js public/phase8-preview/*.js; do node --check "$f"; done
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
