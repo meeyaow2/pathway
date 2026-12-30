@@ -43,7 +43,7 @@ test('tracker announces the next instruction once, about 40 m ahead', () => {
   const near = t.evaluate(at(47));
   const step = near.events.find(e => e.key === 'step1');
   assert.ok(step, JSON.stringify(near.events));
-  assert.match(step.text, /^In about 30 metres: Cross Orchard Road\. Map data shows a road crossing/);
+  assert.match(step.text, /^In about 30 metres, cross Orchard Road\. Map data shows a road crossing\. Pathway can’t tell whether it is safe/);
   assert.strictEqual(t.evaluate(at(48)).events.filter(e => e.key === 'step1').length, 0, 'not repeated');
 });
 
@@ -228,4 +228,144 @@ test('compareSummary says when both profiles chose the same path', () => {
   const s = A.compareSummary([r], 0, 0);
   assert.match(s, /One route found: the wheelchair and standard profiles chose the same path\./);
   assert.match(s, /Accessibility is not verified/);
+});
+
+/* ---------------- voice quality: voices, wording for the voice, and the speech queue */
+const V = (name, lang, extra = {}) => ({name, lang, voiceURI: extra.uri || name, localService: extra.local ?? true, default: !!extra.def});
+
+test('voices: English on-device only, Singapore English first, quality hints sort, novelty voices never automatic', () => {
+  const voices = [V('Fred', 'en-US'), V('Samantha', 'en-US', {uri: 'com.apple.voice.compact.en-US.Samantha', def: true}), V('Daniel (Enhanced)', 'en-GB', {uri: 'com.apple.voice.enhanced.en-GB.Daniel'}),
+    V('Google UK English Female', 'en-GB', {local: false}), V('Amélie', 'fr-CA'), V('English Singapore', 'en_SG'), V('Bad News', 'en-US')];
+  const ranked = A.rankVoices(voices, ['en-US']).map(v => v.name);
+  assert.strictEqual(ranked[0], 'English Singapore', 'Singapore English first (also with an underscore tag)');
+  assert.ok(!ranked.includes('Amélie') && !ranked.includes('Google UK English Female'), 'no other languages, no online voices');
+  assert.ok(ranked.indexOf('Daniel (Enhanced)') < ranked.indexOf('Samantha'), 'enhanced before compact');
+  assert.deepStrictEqual(ranked.slice(-2).sort(), ['Bad News', 'Fred'], 'novelty voices last');
+  // No Singapore voice: an enhanced voice in the device's own English wins; novelty voices are never picked.
+  const noSG = voices.filter(v => v.lang !== 'en_SG');
+  assert.strictEqual(A.resolveVoice(noSG, 'auto', ['en-GB']).voice.name, 'Daniel (Enhanced)');
+  assert.strictEqual(A.resolveVoice([V('Fred', 'en-US')], 'auto').voice, null, 'only a novelty voice: let the device choose');
+  assert.strictEqual(A.resolveVoice([], 'auto').lang, 'en-SG', 'no voices yet: the old behaviour (language only)');
+});
+
+test('voices: saved choice, device default, and a saved voice that has gone', () => {
+  const voices = [V('Samantha', 'en-US', {def: true}), V('Karen', 'en-AU', {uri: 'karen-uri'})];
+  assert.strictEqual(A.resolveVoice(voices, {uri: 'karen-uri', name: 'Karen', lang: 'en-AU'}).mode, 'chosen');
+  assert.strictEqual(A.resolveVoice(voices, {uri: 'other-uri', name: 'Karen', lang: 'en-AU'}).voice.name, 'Karen', 'found by name and language if the ID changed');
+  const d = A.resolveVoice(voices, 'default'); assert.strictEqual(d.mode, 'default'); assert.strictEqual(d.voice.name, 'Samantha');
+  const gone = A.resolveVoice(voices, {uri: 'x', name: 'Moira', lang: 'en-IE'});
+  assert.deepStrictEqual([gone.mode, gone.missing, gone.voice.name], ['fallback', 'Moira', 'Samantha']);
+  assert.strictEqual(A.resolveVoice([V('Google UK English Female', 'en-GB', {uri: 'g', local: false})], {uri: 'g', name: 'Google UK English Female', lang: 'en-GB'}).mode, 'fallback', 'online voices are never used');
+  assert.strictEqual(A.langLabel('en-SG'), 'English (Singapore)');
+});
+
+test('wording for the voice: screen shorthand expanded, long text split at sentences, natural upcoming turns', () => {
+  assert.strictEqual(A.speakable('GPS reports ±12 m (can be further out). 1.3 km · 7 min'), 'GPS reports about 12 metres, can be further out. 1.3 kilometres, 7 minutes');
+  assert.strictEqual(A.speakable('About 1 m'), 'About 1 metre');
+  const parts = A.splitSpeech('One. ' + 'This sentence is fairly long and keeps going so that it is well over the limit, which makes it split at a comma, or else at a space near the end of the allowed length.');
+  assert.ok(parts.every(p => p.length <= 180), JSON.stringify(parts));
+  // Nothing is lost or reordered, including decimals and abbreviations-like dots.
+  const start = 'Guidance started. Wheelchair-profile route, about 19 minutes, 1.3 kilometres. Map data records no stair sections and 1 lift. Pathway uses approximate GPS and can’t detect crossings, obstacles or entrances. First, walk southeast on the walkway.';
+  const sp = A.splitSpeech(start);
+  assert.strictEqual(sp.join(' '), start, JSON.stringify(sp));
+  assert.ok(sp.length >= 2 && sp[0].includes('1.3 kilometres'));
+  assert.deepStrictEqual(A.splitSpeech('No full stop at the end'), ['No full stop at the end']);
+  assert.strictEqual(A.upcoming(40, 'Turn left onto Orchard Road.'), 'In about 40 metres, turn left onto Orchard Road.');
+  assert.strictEqual(A.upcoming(40, 'Orchard Road continues.'), 'In about 40 metres, Orchard Road continues.', 'names keep their capitals');
+});
+
+test('second crossing gets a shorter reminder that still says Pathway can’t judge it', () => {
+  const two = {...route, steps: [route.steps[0], route.steps[1], {...route.steps[1], instruction: 'Cross Scotts Road.', shape_index: route.steps[2].shape_index}, route.steps[route.steps.length - 1]]};
+  const t = new A.GuidanceTracker(two), texts = [];
+  for (let m = 0; m <= 200; m += 2) t.evaluate(at(m)).events.forEach(e => texts.push(e.text));
+  const crossings = texts.filter(x => /road crossing/.test(x));
+  assert.strictEqual(crossings.length, 2, texts.join(' | '));
+  assert.match(crossings[0], /Use the signals, listen for traffic, or ask for help/);
+  assert.match(crossings[1], /Pathway can’t tell when it’s safe to cross\.$/);
+});
+
+function voiceSynth({failVoice = false} = {}) {
+  const log = []; let current = null;
+  const s = {log, speaking: false, pending: false, paused: false, cancel() { if (current) log.push({cancel: current.text}); current = null; this.speaking = false; },
+    speak(u) { log.push({text: u.text, voice: u.voice && u.voice.name, lang: u.lang, rate: u.rate}); current = u; this.speaking = true;
+      setTimeout(() => { if (current !== u) return; if (failVoice && u.voice) { current = null; this.speaking = false; return u.onerror && u.onerror({error: 'voice-unavailable'}); }
+        current = null; this.speaking = false; u.onend && u.onend(); }, 15); }};
+  return s;
+}
+const spoken = synth => synth.log.filter(x => x.text).map(x => x.text);
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+test('speaker uses the chosen voice and speed, and a change applies to the next message', async () => {
+  const synth = voiceSynth(), karen = V('Karen', 'en-AU');
+  const settings = {auto: true, target: 'voice', rate: 0.9, voice: karen};
+  const sp = new A.Speaker({synth, settings: () => settings});
+  sp.say('First.'); await wait(30);
+  settings.voice = V('Daniel', 'en-GB'); settings.rate = 1.2; sp.say('Second.'); await wait(30);
+  assert.deepStrictEqual(synth.log.map(x => [x.voice, x.lang, x.rate]), [['Karen', 'en-AU', 0.9], ['Daniel', 'en-GB', 1.2]]);
+  settings.voice = null; settings.lang = ''; sp.say('Third.'); await wait(30);
+  assert.strictEqual(synth.log[2].lang, undefined, 'device default: no language forced');
+});
+
+test('speaker queue: a newer turn replaces a waiting one, milestones are skipped, urgent messages interrupt', async () => {
+  const synth = voiceSynth(), settings = {auto: true, target: 'voice'};
+  const sp = new A.Speaker({synth, settings: () => settings});
+  sp.say('Speaking now.');
+  sp.say('In about 40 metres, turn left.', {group: 'step', guidance: true});
+  sp.say('In about 40 metres, turn right.', {group: 'step', guidance: true});
+  assert.strictEqual(sp.say('About 500 metres to go.', {priority: 'low', group: 'ms', guidance: true}), 'dropped');
+  sp.say('An Ask reply.', {priority: 'low'}); // not guidance: waits its turn
+  await wait(80);
+  assert.deepStrictEqual(spoken(synth), ['Speaking now.', 'In about 40 metres, turn right.', 'An Ask reply.'], 'rapid events: the latest turn only, no milestone');
+  sp.say('A long message whose first sentence is long enough to be its own part. It has two sentences that are each long enough not to be merged.');
+  sp.say('You may be off the route.', {priority: 'high', key: 'off'});
+  await wait(60);
+  assert.ok(synth.log.some(x => x.cancel === 'A long message whose first sentence is long enough to be its own part.'), 'urgent message cancels the current one');
+  assert.strictEqual(spoken(synth).slice(-1)[0], 'You may be off the route.');
+  assert.ok(!spoken(synth).some(t => /two sentences/.test(t)), 'the rest of the interrupted message is dropped');
+  // The response to a button press (Start guidance) cuts off background reading, but still respects automatic speech off.
+  sp.say('Accessibility details ready. A long summary that is read sentence by sentence so it takes a while to finish.');
+  sp.say('Guidance started.', {interrupt: true}); await wait(60);
+  assert.strictEqual(spoken(synth).slice(-1)[0], 'Guidance started.');
+  settings.auto = false; assert.strictEqual(sp.say('Rerouted.', {interrupt: true}), 'silent');
+});
+
+test('speaker: rapid successive messages never overlap and at most 3 wait', async () => {
+  const synth = voiceSynth(), sp = new A.Speaker({synth, settings: () => ({auto: true, target: 'voice'})});
+  let overlap = false; const speak = synth.speak.bind(synth); synth.speak = u => { if (synth.speaking) overlap = true; speak(u); };
+  for (let i = 0; i < 8; i++) sp.say('Message ' + i + '.');
+  await wait(150);
+  assert.ok(!overlap, 'never two utterances at once');
+  assert.deepStrictEqual(spoken(synth), ['Message 0.', 'Message 5.', 'Message 6.', 'Message 7.']);
+});
+
+test('speaker: route change drops old guidance; stop cancels everything; long text is spoken sentence by sentence', async () => {
+  const synth = voiceSynth(), sp = new A.Speaker({synth, settings: () => ({auto: true, target: 'voice'})});
+  const states = []; sp.onState = st => { if ('speaking' in st) states.push(st.speaking); };
+  sp.say('In about 40 metres, turn left onto the old route.', {group: 'step', guidance: true});
+  sp.say('Voice resumed.');
+  sp.say('About 250 metres to go.', {guidance: true});
+  sp.discardGuidance();
+  await wait(60);
+  assert.deepStrictEqual(spoken(synth), ['In about 40 metres, turn left onto the old route.', 'Voice resumed.'], 'old-route guidance stopped, other messages kept');
+  sp.say('Sentence one is long enough to stand on its own as a part. Sentence two is also long enough to be separate.', {force: true});
+  await wait(10); sp.stop(); await wait(60);
+  assert.ok(!spoken(synth).includes('Sentence two is also long enough to be separate.'), 'stop also drops the remaining sentences');
+  assert.strictEqual(states[states.length - 1], false, 'reports that speech stopped');
+});
+
+test('speaker: an unusable voice falls back to the device voice once; screen shorthand isn’t read literally', async () => {
+  const synth = voiceSynth({failVoice: true}), errors = [];
+  const sp = new A.Speaker({synth, settings: () => ({auto: true, target: 'voice', voice: V('Gone', 'en-GB')}), onState: st => st.voiceError && errors.push(st.voiceError)});
+  sp.say('About 30 m to the end (GPS ±10 m).'); await wait(60);
+  assert.deepStrictEqual(synth.log.map(x => x.voice || null), ['Gone', null]);
+  assert.strictEqual(synth.log[1].text, 'About 30 metres to the end, GPS about 10 metres.');
+  assert.deepStrictEqual(errors, ['voice-unavailable']);
+});
+
+test('speaker: automatic speech off or screen reader chosen means Pathway never speaks', async () => {
+  const synth = voiceSynth(), polite = {textContent: ''}, settings = {auto: false, target: 'voice'};
+  const sp = new A.Speaker({polite, synth, settings: () => settings});
+  assert.strictEqual(sp.say('Turn left.'), 'silent');
+  settings.auto = true; settings.target = 'screenreader'; sp.say('Turn right.'); await wait(80);
+  assert.strictEqual(polite.textContent, 'Turn right.'); assert.strictEqual(synth.log.length, 0);
 });

@@ -51,8 +51,12 @@ const A = window.PathwayAudio, Access = window.PathwayAccess;
 let Arrival = window.PathwayArrival || null; // arrival.js loads after the interface is ready (see ensureArrival)
 const guide = {active: false, paused: false, tracker: null, wake: null, resumeOnVisible: false, waitingAnnounced: false};
 const autoSpeak = () => state.prefs.spoken ?? state.audioMode; // audio mode speaks by default unless switched off
-const speaker = new A.Speaker({polite: $('guide-live'), assertive: $('sr-alert'), synth: 'speechSynthesis' in window ? window.speechSynthesis : null,
- settings: () => ({auto: !!autoSpeak(), target: state.prefs.voiceTarget || 'voice', rate: Number(state.prefs.rate || 1), paused: guide.paused})});
+const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+// Voices this device offers (see audio.js: English, processed on the device). The list arrives asynchronously.
+const voices = {list: [], ranked: [], res: A.resolveVoice([], 'auto'), sig: null, error: false};
+const speaker = new A.Speaker({polite: $('guide-live'), assertive: $('sr-alert'), synth,
+ settings: () => ({auto: !!autoSpeak(), target: state.prefs.voiceTarget || 'voice', rate: Number(state.prefs.rate || 1), paused: guide.paused, voice: voices.res.voice, lang: voices.res.lang}),
+ onState: st => { if (st.voiceError) { voices.error = true; voiceNote(); } }});
 // notify: speak (if automatic speech is on) or, otherwise, hand the text to screen readers — never both.
 function notify(text, opts = {}) {
  if (state.prefs.visual && !opts.force) { if (opts.priority !== 'low') toast(text, true); speaker.announce(text, opts.priority === 'high'); return 'visual'; } // visual-only alerts: on screen, never spoken
@@ -772,6 +776,7 @@ const GPS_STALE = 30000; // no new fix for this long: the last position isn't us
 const gpsStale = () => !!(lastGPS && guide.active && Date.now() - lastGPS.t > GPS_STALE);
 function refreshJourneyRoute() {
  const r = state.routes[state.selected], old = guide.tracker;
+ if (old && old.route !== r) speaker.discardGuidance(); // instructions for the previous route are out of date
  const ar = r && arrivalInfo();
  // A switch or reroute that still ends in the same place keeps what was already announced, so arrival isn't repeated.
  const sameEnd = old && guide.active && r && r.geometry && r.geometry.length > 1 && A.metres([old.end().lat, old.end().lng], r.geometry[r.geometry.length - 1]) < 15;
@@ -805,7 +810,7 @@ function updateJourney() {
   return set('NOT STARTED', 'Load a walking route, then choose Start guidance.');
  }
  if (!lastGPS || (!guide.active && watchId === null && !lastGPS)) {
-  $('latest-instruction').textContent = 'First: ' + t.firstInstruction();
+  $('latest-instruction').textContent = A.lead('First', t.firstInstruction());
   $('journey-distance').textContent = 'To route end: ' + fmtDist(t.length); $('journey-accuracy').textContent = 'GPS accuracy: —'; $('arrival-now').hidden = true; $('journey-message').hidden = false;
   return set(guide.active ? 'WAITING FOR GPS' : 'NOT STARTED', guide.active ? 'Waiting for your position. This can take a little while outdoors.' : 'Choose Start guidance to follow your approximate progress with GPS.');
  }
@@ -833,7 +838,7 @@ function updateJourney() {
  highlightStep(v.stepIdx);
  for (const e of v.events) {
   if (e.key === 'off') $('recovery').open = true; // offer recovery options when the person may be off route
-  notify(e.text, {priority: e.priority || 'normal', key: e.key}); if (e.vibrate) buzz(e.vibrate);
+  notify(e.text, {priority: e.priority || 'normal', key: e.key, group: e.key.replace(/\d+$/, ''), guidance: true}); if (e.vibrate) buzz(e.vibrate);
  }
 }
 function gpsUpdate(p) {
@@ -872,8 +877,10 @@ function startGuidance() {
  const r = state.routes[state.selected];
  guide.active = true; guide.paused = false; guide.waitingAnnounced = false; guide.startedAt = Date.now(); guide.tracker.reset(); setPause(false);
  const ar = arrivalInfo(); // the arrival-point limit, once, in a sentence: details stay in the preview
- notify('Guidance started. ' + A.routeSummary(r) + ' First: ' + guide.tracker.firstInstruction() +
-  ' Pathway uses approximate GPS and can’t detect crossings, obstacles or entrances.' + (ar && ar.mention ? ' ' + ar.spoken.split('. ')[0] + '.' : ''), {key: 'start' + Date.now()});
+ // Live guidance speaks only the immediate instruction. A full route narration is a separate opt-in action.
+ // Introduce GPS uncertainty briefly, then wait for fresh positions before any next maneuver.
+ notify('GPS guidance started. Position is approximate; Pathway cannot verify crossings, obstacles or entrances. ' +
+  A.lead('First', guide.tracker.firstInstruction()), {key: 'start' + Date.now(), interrupt: true});
  watchGPS(); keepAwake(true); setFollowButton(true);
  clearInterval(staleTimer); staleTimer = setInterval(() => { if (gpsStale() && !(guide.last && guide.last.stale)) updateJourney(); }, 5000); // notice a lost signal
  $('gps-status').textContent = 'Asking for your location…';
@@ -970,7 +977,7 @@ $('journey-recalculate').addEventListener('click', async () => {
   state.selected = Math.max(0, state.routes.findIndex(r => r.profile === profile));
   drawMarkers(); refreshJourneyRoute(); renderRoutes(); drawRoutes();
   toast('Rerouted from your location. Accessibility is still unverified.', true);
-  notify('Rerouted from your location. ' + A.routeSummary(state.routes[state.selected]) + ' Next: ' + guide.tracker.firstInstruction(), {key: 'reroute' + Date.now()});
+  notify('Rerouted from your location. ' + A.routeBrief(state.routes[state.selected]) + ' ' + A.lead('First', guide.tracker.firstInstruction()), {key: 'reroute' + Date.now(), interrupt: true});
  } catch (e) { Object.assign(state, {start: prev.start, routes: prev.routes, selected: prev.selected}); $('start-search').value = prev.value; toast('Rerouting failed: ' + e.message, true); notify('Rerouting failed. ' + e.message, {priority: 'high', key: 'reroute-fail'}); }
  finally { updateJourney(); }
 });
@@ -993,13 +1000,58 @@ $('show-map').addEventListener('click', () => {
 function syncVoiceSettings() {
  $('set-auto').checked = !!autoSpeak();
  $('set-target-' + ((state.prefs.voiceTarget || 'voice') === 'voice' ? 'voice' : 'sr')).checked = true;
- $('set-rate').value = String(state.prefs.rate || 1);
+ const rates = [...$('set-rate').options].map(o => Number(o.value)), rate = Number(state.prefs.rate || 1);
+ $('set-rate').value = String(rates.reduce((a, b) => (Math.abs(b - rate) < Math.abs(a - rate) ? b : a))); // an older saved speed: the nearest
  $('set-vibrate').checked = !!state.prefs.vibrate; $('set-wake').checked = state.prefs.wake !== false;
- if (!('speechSynthesis' in window)) { $('set-target-voice').disabled = true; $('set-target-sr').checked = true; }
+ if (!synth) { $('set-target-voice').disabled = true; $('set-target-sr').checked = true; }
+ loadVoices(); voiceNote();
 }
+/* Voice choice. Saved as 'auto', 'default' or {uri, name, lang}; only voices on this device now are listed. */
+const deviceLangs = () => (navigator.languages && navigator.languages.length ? [...navigator.languages] : [navigator.language || 'en-SG']);
+const voiceName = v => (/english/i.test(v.name) ? v.name : v.name + ', ' + A.langLabel(v.lang));
+function loadVoices() {
+ let list = []; try { list = synth ? synth.getVoices() || [] : []; } catch {}
+ voices.list = list; voices.ranked = A.rankVoices(list, deviceLangs());
+ voices.res = A.resolveVoice(list, state.prefs.voice || 'auto', deviceLangs());
+ const sig = voices.ranked.map(v => v.voiceURI + '|' + v.lang).join(',') + '#' + list.length + JSON.stringify(state.prefs.voice || 'auto');
+ if (sig === voices.sig) return; voices.sig = sig;
+ const sel = $('set-voice'), opt = (v, t) => '<option value="' + esc(v) + '">' + esc(t) + '</option>';
+ const auto = A.resolveVoice(list, 'auto', deviceLangs()).voice, sg = v => /^en[-_]sg$/i.test(v.lang);
+ const group = (label, vs) => (vs.length ? '<optgroup label="' + label + '">' + vs.map(v => opt('v' + voices.ranked.indexOf(v), voiceName(v))).join('') + '</optgroup>' : '');
+ sel.innerHTML = opt('auto', 'Automatic' + (auto ? ': ' + auto.name : ' (device chooses)')) + opt('default', 'Device default') +
+  group('Singapore English', voices.ranked.filter(sg)) + group('Other English', voices.ranked.filter(v => !sg(v)));
+ const r = voices.res; sel.value = r.mode === 'chosen' ? 'v' + voices.ranked.indexOf(r.voice) : r.mode === 'default' ? 'default' : 'auto';
+ voiceNote();
+}
+/** What the voice setting is doing now, as the select's description (read when it's focused, not announced on change). */
+function voiceNote() {
+ const sr = (state.prefs.voiceTarget || 'voice') !== 'voice', r = voices.res, off = !synth || sr;
+ ['set-voice', 'set-rate', 'voice-preview'].forEach(id => { $(id).disabled = off; });
+ $('voice-stop').disabled = !synth;
+ $('voice-note').textContent = !synth ? 'This browser can’t speak, so updates go to your screen reader instead.'
+  : sr ? 'Your screen reader uses its own voice and speed. Change them in its settings (VoiceOver or TalkBack).'
+  : voices.error ? 'The chosen voice couldn’t be used just now, so the device’s own voice was used instead.'
+  : r.mode === 'fallback' ? 'Your saved voice, ' + r.missing + ', isn’t on this device now, so Pathway is using ' + (r.voice ? r.voice.name : 'the device’s voice') + '. It will use ' + r.missing + ' again if it comes back.'
+  : !voices.list.length ? 'This browser hasn’t listed its voices yet, so the device chooses.'
+  : !voices.ranked.length ? 'No English voice on this device was found, so the device chooses. Online voices aren’t offered, because they send what’s spoken to the browser maker.'
+  : 'Voices come from this device, so the list differs between phones and browsers.';
+}
+if (synth) { // the list can arrive late, and Safari doesn't always say when
+ if (synth.addEventListener) synth.addEventListener('voiceschanged', loadVoices); else synth.onvoiceschanged = loadVoices;
+ [300, 1000, 3000].forEach(t => setTimeout(loadVoices, t));
+}
+const VOICE_SAMPLE = 'This is how Pathway’s guidance will sound. In about 40 metres, turn left onto Orchard Road. Map data shows a lift. Pathway doesn’t know whether it is working.';
+$('set-voice').addEventListener('change', e => {
+ const v = e.target.value, chosen = /^v\d+$/.test(v) && voices.ranked[Number(v.slice(1))];
+ setPref('voice', chosen ? {uri: chosen.voiceURI, name: chosen.name, lang: chosen.lang} : v === 'default' ? 'default' : 'auto');
+ voices.error = false; loadVoices(); voiceNote(); // used from the next sentence; Preview plays it
+});
+$('voice-preview').addEventListener('click', () => speaker.say(VOICE_SAMPLE, {force: true, priority: 'low', key: 'preview' + Date.now()}));
+$('voice-stop').addEventListener('click', () => speaker.stop());
 $('set-auto').addEventListener('change', e => { togglePref('spoken', e.target.checked); });
-qs('[name=voice-target]').forEach(r => r.addEventListener('change', () => { setPref('voiceTarget', r.value); speaker.stop(); }));
-$('set-rate').addEventListener('change', e => { setPref('rate', Number(e.target.value)); speak('This is the new speaking speed.', true); });
+qs('[name=voice-target]').forEach(r => r.addEventListener('change', () => { setPref('voiceTarget', r.value); speaker.stop(); voiceNote(); }));
+// No sample on change: it would talk over a screen reader while someone moves through the options. Preview plays it.
+$('set-rate').addEventListener('change', e => { setPref('rate', Number(e.target.value)); });
 $('set-vibrate').addEventListener('change', e => { togglePref('vibrate', e.target.checked); if (e.target.checked) buzz(60); });
 $('set-wake').addEventListener('change', e => { setPref('wake', e.target.checked); if (guide.active) keepAwake(e.target.checked); });
 
@@ -1372,7 +1424,7 @@ function registerServiceWorker() {
  // updateViaCache 'none': always check sw.js itself on the network, so a new deploy is picked up on the next visit.
  addEventListener('load', () => navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch(() => {}));
 }
-window.__pathway = {state, getMap: () => map, mapInits: () => mapInits}; // read-only hook for automated tests
+window.__pathway = {state, speaker, getMap: () => map, mapInits: () => mapInits}; // hook for automated tests
 startup();
 setTimeout(() => ensureArrival().catch(() => {}), 0); // fetched alongside the map, not before the first screen
 })();

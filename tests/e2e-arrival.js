@@ -120,21 +120,21 @@ const NO_CLAIM = /\b(accessible entrance is|step-free entrance|you have arrived|
     ok('D: preview shown in audio mode without the map', await p.locator('#journey-overview').isVisible() && !(await p.locator('#map').isVisible()));
     ok('D: the long preview is not spoken automatically', !/Journey preview/.test(spoken) && !/Arrival details/.test(spoken), spoken.slice(0, 200));
     await p.locator('#preview-read').click();
-    const sp = await p.evaluate(() => window.__spoken[window.__spoken.length - 1]);
+    const sp = await p.evaluate(() => window.__pathway.speaker.history.slice(-1)[0]); // whole message (utterances are single sentences)
     ok('D: "Read aloud" speaks a short preview with the arrival limit', /^Journey preview\. From Orchard MRT Station to Paragon\./.test(sp) && /(The entrance hasn’t been verified|No exit is chosen)/.test(sp) && !/[·±]/.test(sp), sp);
     await p.locator('#preview-more > summary').click(); await p.locator('#preview-read-full').click();
-    const full = await p.evaluate(() => window.__spoken[window.__spoken.length - 1]);
+    const full = await p.evaluate(() => window.__pathway.speaker.history.slice(-1)[0]);
     ok('D: full details are spoken only on request', full.length > sp.length * 0.8 && /Unknown/.test(full), full.slice(0, 120));
     await p.locator('#guide-start').click();
-    await p.waitForFunction(() => window.__spoken.some(t => t.startsWith('Guidance started')), null, {timeout: 5000});
-    const started = await p.evaluate(() => window.__spoken.find(t => t.startsWith('Guidance started')));
+    await p.waitForFunction(() => window.__pathway.speaker.history.some(t => t.startsWith('Guidance started')), null, {timeout: 5000});
+    const started = await p.evaluate(() => window.__pathway.speaker.history.find(t => t.startsWith('Guidance started')));
     const f = await facts(p);
     ok('F: guidance start mentions the route-end gap once, briefly', f.mention ? /The mapped route ends about \d+ metres from/.test(started) : true, started.slice(-160));
     ok('F: "To route end" replaces "Remaining"', /^To route end:/.test(await p.locator('#journey-distance').innerText()));
     const geo = await p.evaluate(() => { const s = window.__pathway.state, g = s.routes[s.selected].geometry; return g; });
     const n = geo.length, at = i => ({latitude: geo[i][0], longitude: geo[i][1]});
     const badge = () => p.locator('#journey-badge').innerText();
-    const saidNear = () => p.evaluate(() => window.__spoken.filter(t => /You appear to be near the end of the mapped route/.test(t)).length);
+    const saidNear = () => p.evaluate(() => window.__pathway.speaker.history.filter(t => /You appear to be near the end of the mapped route/.test(t)).length);
     const fix = async (pos, accuracy, wait = 2200) => { await c.setGeolocation({...pos, accuracy}); await p.waitForTimeout(wait); };
     const end = at(n - 1), off = (dLat, dLng = 0) => ({latitude: geo[n - 1][0] + dLat, longitude: geo[n - 1][1] + dLng});
     // Approach: a point about 8% of the route before the end, then fixes at the end.
@@ -153,7 +153,7 @@ const NO_CLAIM = /\b(accessible entrance is|step-free entrance|you have arrived|
     ok('F: two good fixes a couple of seconds apart: "near the route end"', await badge() === 'NEAR ROUTE END', await badge());
     const box = await text(p, '#arrival-now');
     ok('F: arrival notice names the destination, says it only appears near, the entrance isn’t verified, and offers details', await p.locator('#arrival-now').isVisible() && /^Paragon\. You appear to be near the end of the mapped route/.test(box) && /hasn’t been verified/.test(box) && /Arrival details/.test(box), box);
-    spoken = await p.evaluate(() => window.__spoken);
+    spoken = await p.evaluate(() => window.__pathway.speaker.history);
     const arrivedSaid = spoken.filter(t => /You appear to be near the end of the mapped route/.test(t));
     ok('F: arrival announced once, as an appearance, never as proof', arrivedSaid.length === 1 && /GPS can be wrong/.test(arrivedSaid[0]) && !NO_CLAIM.test(arrivedSaid[0]) && !/as far as GPS can tell|You’ve reached/.test(arrivedSaid[0]), arrivedSaid.join(' | '));
     ok('F: no turn instruction spoken for the final "arrive" step', !spoken.some(t => /^In about .*End of the mapped route/.test(t) || /You have arrived|Your destination is on the/.test(t)), spoken.slice(-3).join(' | '));

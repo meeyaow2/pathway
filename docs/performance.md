@@ -76,6 +76,8 @@ MAPSTYLE=liberty ONLY=mobile node tests/perf.js 2   # force a basemap or a profi
 
 **Phase 8 refinement (30 December 2026).** Back to back against `8d50bc3`: first paint, search usable, map loaded, repeat visits, tap-to-frame and scrolling all unchanged within noise. App files 102 KB → 105 KB compressed. Details in [personalised planning](personalised-planning.md#refinement-pass-30-december-2026).
 
+**Audio Mode voices (31 December 2026).** Back to back against `f563e12`, slow phone profile, 6 cold loads and 2 repeat visits each. App files 105 KB → 111 KB compressed (`audio.js` +3.6 KB, `app.js` +1.8 KB). Search usable on a cold load 1.00 s → 1.03 s, a small but consistent cost of the extra code. First paint 0.78 → 0.79 s. Map loaded and repeat visits are unchanged within noise. No audio is downloaded: voices come from the device.
+
 **Map style switching** reuses the single map instance; the browser test checks that the map is created exactly once. Styles are applied with `setStyle(…, {diff: false})`. The default "diff" mode silently dropped the route and report layers, because it doesn't fire `style.load`. That was a bug, now fixed.
 
 The desktop map time barely changed in this test environment because every OneMap tile request took about 1 s to reach the test machine, which is outside Singapore. Phones and computers in Singapore should see much shorter tile times, but that wasn't measured. **Re-run `tests/perf.js` against the live URL after deployment** to confirm the numbers on GitHub Pages.

@@ -35,7 +35,7 @@ Pathway is designed with a broad range of people in mind, including wheelchair u
   - distance to the end of the mapped route, GPS accuracy, possible off-route, and a cautious end-of-route message
   - **Where am I?** (an approximate nearby place)
 
-  Updates come either from Pathway's own voice or through your screen reader, never both at once. Crossings, stairs and lifts are described with their uncertainty. Pathway never says it's safe to cross.
+  Updates come either from Pathway's own voice or through your screen reader, never both at once. Pathway's voice uses the English voices already on your device: choose one (Singapore English first where available), set the speed and preview it. No voice service, download or account is involved. Crossings, stairs and lifts are described with their uncertainty. Pathway never says it's safe to cross.
 - **Try GPS journey guidance.** Approximate progress, the current step, off-route warnings, rerouting, and optional vibration cues on Android.
 - **Experimental: read a sign.** Take a photo of printed text, such as an exit sign or building name, and Pathway reads it **on your device**. Photos are never uploaded or saved, and the result is presented as a possibly-wrong interpretation. It doesn't detect obstacles, vehicles or crossings.
 - **Experimental: Ask Pathway.** Type your journey and needs in one message, such as *“Orchard MRT to Paragon, I can’t walk far”*, or ask *“Which route is better?”*, *“Is it step-free?”* or *“I can’t take this staircase”*. Ask Pathway fills in the planner, shows the same route cards, and says what each setting really changes and what the data can’t tell. It follows a fixed set of rules and **isn’t an AI model**. It only words what the route data already says, asks when a request is unclear, says when it can’t help and why, and asks before replacing a route. The search fields, map and Audio Mode work as before.
@@ -131,6 +131,12 @@ Ask Pathway conversation layout test (who's speaking, the composer never coverin
 
 ```bash
 node tests/e2e-chat.js
+```
+
+Audio Mode voice test (a fake speech engine with a realistic voice list: voices loading late, choosing and saving a voice and speed, Preview, Stop speaking, a saved voice that disappears, rapid messages, a route change while speaking; optional `AXE_PATH`):
+
+```bash
+node tests/e2e-voice.js
 ```
 
 Service-worker upgrade test (needs Playwright, no network): checks that a new deploy replaces the previous one even while the browser's 10-minute HTTP cache still holds the old files:
