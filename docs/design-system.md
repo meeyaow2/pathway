@@ -109,6 +109,8 @@ Pathway is designed to be compact without being cramped. **Visible size and touc
 | **Tab bar** `.tabbar` | Four tabs with icon + label. Current = purple text + soft-purple pill (mobile) or purple underline (desktop) | `aria-current="page"`; focus moves to the page heading |
 | **Dialog** `.modal` | Bottom sheet on phones, centred from 600px | Focus trap, Escape, focus returns to the opener |
 | **Toast** | Ink background, white text | `role="status"` |
+| **Chat message** `.msg-user` `.msg-pathway` | Yours: purple fill (`--color-brand`), white text, right-aligned, square bottom-right corner. Pathway's: sunken neutral bubble, left-aligned, square top-left corner, with a small route-mark avatar. 16px between messages, 6px between consecutive ones from the same sender (later Pathway messages hide the avatar). A reply's buttons sit inside it, under the question they answer (bold). High contrast adds a 2px edge to Pathway's bubble | Each message starts with a visually hidden "You" / "Pathway"; the buttons group is labelled by its question; the log isn't a live region (each reply is announced once) |
+| **Message composer** `.ask-composer` | Visible "Your message" label, field and Send. Sticky at the bottom of the panel, lifted by `--kb` (the area the on-screen keyboard covers, from the visual viewport). "Jump to the latest reply" appears above it only when you've scrolled up and a reply arrives | Never covers the latest reply or its buttons; static in Audio mode |
 | **Directions** `.steps` | Numbered circles; current step = purple. Stairs/Lift/Crossing labels in text | Ordered list |
 
 ### Journey Accessibility Summary components
@@ -120,6 +122,9 @@ Pathway is designed to be compact without being cramped. **Visible size and touc
 | **Trade-off line** `.tradeoff` | One muted sentence under the selected route | Plain text |
 | **Station exit chips** | The chip pattern; nearest 6 exits, then "All N exits" | `role=group` labelled "Leaving from / Arriving at …" |
 | **Recovery panel** `details.recovery` | "Something changed?"; opens automatically when you may be off route | Native disclosure; 40px buttons |
+| **Journey Preview** `section.preview` | "Before you go" h3 with *Read aloud*; trip line; route line; the access-list rows (badge + **label** + text) for recorded facts, arrival and unknowns; then `details.preview-more` | Section labelled by its heading; native disclosure; 40px buttons. No card, colour or banner of its own |
+| **Arrival details** `dl.arrival-dl` | h4 "Arrival details"; Destination, map point, Route ends, Entrance, Sources; labels in a 6.5em column, stacked below 360px | Description list; the heading takes focus when opened from guidance or Ask |
+| **Arrival notice** `.arrival-now` | 3px purple left rule, the destination in bold, the end-of-route text and an *Arrival details* button. Only while guiding near the route end | Not a live region: the change is announced once through the speech channel |
 
 ## Map
 | Element | Style | Distinguished by |

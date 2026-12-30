@@ -2,6 +2,7 @@
 
 **Status on 17 December 2026: every entry below is an assumption. None has been tested with disabled people.**
 A20–A25 were added on 20 December 2026 for [Ask Pathway](../ask-pathway.md), the experimental text conversation added in Phase 6. They are assumptions too.
+A26–A30 were added on 28 December 2026 for the [Journey Preview and arrival details](../journey-preview.md) added in Phase 7. They are assumptions too.
 Pathway's design came from personal observation, desk research and the designer's judgement. This register makes those
 beliefs explicit so they can be tested, and so nobody (including future me) mistakes them for established user needs.
 
@@ -48,6 +49,11 @@ they'd likely notice; **Low** = friction or wasted effort.
 | A23 | For some people, describing needs in a sentence is easier than setting them in the planner | Everyone, especially motor and cognitive needs | Medium | Scenario F comparison question |
 | A24 | The conversation works with screen readers, magnifiers and the on-screen keyboard | Blind and low-vision people; switch and voice-control users | High | Device checklist (Ask section); Scenario F |
 | A25 | Clarifying questions and "can't help" replies help people recover rather than frustrate them | Everyone, especially cognitive needs | Medium | Scenario F |
+| A26 | A short "Before you go" preview helps people decide whether to set off, without overwhelming them | Everyone, especially cognitive needs | Medium | Scenarios A, E explain-back |
+| A27 | "Route ends about 30 m from Paragon's map point" is understood as a straight-line gap with no route, not a walk Pathway has checked | Wheelchair users; blind and low-vision people | High | Scenario A explain-back; field walks |
+| A28 | "End of the mapped route" is understood as *not* arriving at a usable entrance | Blind and low-vision people; wheelchair users | High | Scenario B; accompanied field walks |
+| A29 | The arrival thresholds (80 m, 25 m, GPS ±20 m, two readings 2–30 s apart) announce at a useful moment, neither too early nor too late | Blind and low-vision people | Medium | Accompanied field walks; device checklist |
+| A30 | Without entrance data, the arrival details are still worth having | Everyone | Medium | Scenario A comparison question; interview |
 
 ## Entries
 
@@ -139,7 +145,7 @@ they'd likely notice; **Low** = friction or wasted effort.
 ### A12. People can get from the end of the route to the actual entrance
 - **Group:** wheelchair users; blind and low-vision people.
 - **Why it matters:** the last 50 m (entrance, kerb, door, ramp) is often where journeys fail.
-- **Current evidence:** desk review. Routes ended 17–68 m from the destination point on the 7 trips reviewed; the summary says "Ends at the address point, not a specific entrance. Entrance data isn't available."
+- **Current evidence:** desk review. Routes ended 17–68 m from the destination point on the 7 trips reviewed. Since Phase 7, Pathway measures that gap on every route and says it can't verify the connection or the entrance (A27, A28). It still has no entrance data.
 - **Risk if wrong — High.**
 - **How to validate:** field walks, recording where the accessible entrance is relative to the pin and the route end; interview questions on arrival.
 
@@ -221,6 +227,44 @@ they'd likely notice; **Low** = friction or wasted effort.
 - **Risk if wrong — Medium.**
 - **How to validate:** in Scenario F, note each clarifying or "can't help" reply and what the person did next: answered, rephrased, switched to the planner, or stopped.
 
+### A26. A short "Before you go" preview helps people decide whether to set off
+- **Group:** everyone, especially people with cognitive or learning disabilities.
+- **Why it matters:** what to know before leaving was spread across route cards, accessibility details and directions. Phase 7 gathers it into three levels, with the detail collapsed.
+- **Current evidence:** design rationale. Automated tests check the preview restates the selected route's data, fits at 320–1440 px and passes axe.
+- **Unknown:** whether people read it, whether three rows are too many or too few, and whether they find the collapsed detail.
+- **Risk if wrong — Medium.**
+- **How to validate:** explain-back after Scenario A, *"Before you left, what did Pathway tell you about this journey?"*; note whether the person opened "Arrival details".
+
+### A27. The route-end gap is read as a straight line, not a checked walk
+- **Group:** wheelchair users; blind and low-vision people.
+- **Why it matters:** "about 30 m" could be read as 30 m of walkable path. Nothing is routed along that gap, and it may cross a road, a kerb or a wall.
+- **Current evidence:** design rationale. The wording says "measured in a straight line" and "Pathway can't verify the connection"; unit tests stop it using walking words.
+- **Unknown:** whether people notice the gap, and what they think is in it.
+- **Risk if wrong — High.**
+- **How to validate:** Scenario A explain-back, *"What does Pathway say happens after the route ends?"*; on field walks, record what actually lies between the route end, the map point and the entrance.
+
+### A28. "End of the mapped route" isn't read as arriving
+- **Group:** blind and low-vision people; wheelchair users.
+- **Why it matters:** an arrival message is where people stop checking. Phase 7 replaced "You may be near the destination" and Valhalla's "You have arrived" with "End of the mapped route… the entrance hasn't been verified".
+- **Current evidence:** design rationale; automated tests check no message claims arrival or an entrance.
+- **Unknown:** whether the message is understood on a noisy street, and whether people then know what to do.
+- **Risk if wrong — High.**
+- **How to validate:** accompanied field walks only, never unaccompanied; note what the person does after the message.
+
+### A29. The arrival thresholds announce at a useful moment
+- **Group:** blind and low-vision people.
+- **Why it matters:** too early and people stop short; too late and the message is useless. The thresholds (80 m, 25 m, GPS ±20 m or better, two new readings 2–30 s apart, 30 s before a position counts as out of date, 45 m to leave) are judgement, not measurement. They were tightened in the pre-merge review (from ±30 m, and one reading within 10 m) to make an early message less likely; that also makes a late or missing one more likely, which only field walks can weigh.
+- **Current evidence:** design rationale; unit and browser tests with simulated positions. **No real-device GPS testing.**
+- **Risk if wrong — Medium.**
+- **How to validate:** the arrival checks in the [device checklist](device-accessibility-checklist.md#arrival-phase-7), then accompanied field walks recording where each message played.
+
+### A30. Arrival details are worth having without entrance data
+- **Group:** everyone.
+- **Why it matters:** the details mostly say what Pathway doesn't know. That could help people plan, or feel like noise.
+- **Current evidence:** design rationale.
+- **Risk if wrong — Medium:** remove the section and keep only the one-line arrival row.
+- **How to validate:** Scenario A comparison question, *"Did the arrival details change anything you'd do?"*; in interviews, ask how people find entrances today.
+
 ## What would change the product
 
 Findings that would justify redesign, once observed in sessions (not before):
@@ -229,3 +273,4 @@ Findings that would justify redesign, once observed in sessions (not before):
 - People name decisive information Pathway doesn't have (A1, A7). Record it as a data need, not a UI change.
 - Any participant thinks Ask Pathway knows more than the route cards, or reads "Turned on Avoid stairs" as a promise that the route has no stairs (A20, A22). Change the wording, or remove the feature, before widening it.
 - Ask Pathway misreads a need in a way that changes the suggested route without the person noticing (A21). Fix the rule and add a regression test before the next session.
+- Any participant reads the route-end gap as a walkable path, or "End of the mapped route" as arriving at a usable entrance (A27, A28). Change the wording, and stop arrival announcements, before the next session.

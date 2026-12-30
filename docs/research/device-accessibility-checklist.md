@@ -12,7 +12,9 @@ replace this checklist.
 
 ## How to record results
 
-Make a copy of this file per test run, named for example `device-runs/2027-01-10-iphone13-voiceover.md`. Fill in the
+Make a copy of this file per test run, named for example `device-runs/2027-01-10-iphone13-voiceover.md`. For the
+Phase 7 arrival checks, use the [device run template](templates/device-run-phase7.md) instead. To test an unmerged
+branch on a phone, see the [phone preview guide](../phone-preview.md). Fill in the
 header, then mark each check **Pass**, **Fail**, **Partial** or **Not tested**, with a note. Fail and Partial need what
 happened, what was expected, and the AT output if relevant. Never mark something Pass that you didn't do.
 
@@ -63,6 +65,23 @@ Run these on every platform below, after the main flow, with the same AT. Start 
 | AP10 | Large text, zoom at 200 %, and high contrast | No sideways scrolling; replies, cards and the message field stay readable and reachable. |
 | AP11 | Voice control (iOS Voice Control, Android Voice Access) | Route cards and reply buttons can be activated by their visible names. |
 | AP12 | Switch access (if available) | The field, Send, cards and reply buttons can be reached in a reasonable number of steps. |
+| AP13 | With a route already planned, send another journey; then scroll up to an older message and send one more | Each message is read as "You…" or "Pathway…" (the label is for screen readers only); the question "Replace it with a route from …?" is read before its buttons; with the keyboard open, the buttons are above the message field. While you're scrolled up, the new reply doesn't pull the conversation down and "Jump to the latest reply" appears. |
+
+## Arrival (Phase 7)
+
+Run these with the same AT, after the main flow, on a route that ends at a building (for example Orchard MRT to Paragon). **AR5–AR7 need a real walk to the end of the route: do them accompanied, never alone, and never as a test of whether the route is safe.**
+
+| # | Step | What "Pass" means |
+|---|---|---|
+| AR1 | Plan the route and find "Before you go" | The heading is reachable by heading navigation; the trip, route, recorded facts, arrival and unknowns are read in order; each confidence label is read with its row. |
+| AR2 | Choose "Read aloud" | The preview is spoken once, by one voice (Pathway's or the screen reader's, not both), and says the entrance isn't verified. Nothing long is spoken before you ask. |
+| AR3 | Open "Arrival details, directions and sources" | The expanded state is announced; Destination, map point, Route ends, Entrance and Sources are read as label and value. |
+| AR4 | In Ask, send "Where does this route end?" and "Have I reached my destination?" | The first gives the same gap as the preview; the second says guidance isn't running and doesn't claim arrival. |
+| AR5 | Start guidance and walk towards the end of the route | "You appear to be about … from the end of the mapped route…" plays once, at roughly 80 m. Note where it played and the distance it gave. |
+| AR6 | Reach the end of the route | "You appear to be near the end of the mapped route…" plays once, and only with GPS ±20 m or better. Note how far you really were from the route end and from the entrance, and whether "appear" was understood as uncertain. |
+| AR6a | Stand still near the end for a minute, then walk 60 m away and back | No second announcement. Note any flicker between APPROACHING ROUTE END and NEAR ROUTE END. |
+| AR6b | Lose signal near the end (an underpass, a covered walkway) for over 30 s | The panel shows WAITING FOR GPS and that the position may be out of date; nothing says you're near the end until GPS returns. |
+| AR7 | Choose "Arrival details" in the guidance panel | Focus moves to the Arrival details heading. |
 
 ## iPhone
 

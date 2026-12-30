@@ -2,10 +2,15 @@
  * Renders messages, suggestions and action buttons, and runs requests through the actions app.js provides.
  * Nothing here calculates or invents route facts: replies come from ask.js builders fed with app snapshots.
  * Accessibility:
- *  - The log is an ordered list; each message starts with a visible "You" / "Pathway" label.
+ *  - The log is an ordered list. Each message starts with a "You" / "Pathway" label that screen readers read; on
+ *    screen, the sender is shown by the bubble (purple on the right for you, neutral with the Pathway mark on the left),
+ *    so the label is visually hidden rather than repeated on every message.
  *  - A typed message keeps focus in the text field and the reply is announced once (or spoken, in Audio mode).
  *    A chosen suggestion or action moves focus to the reply instead, so nothing is announced twice.
  *  - Only the newest reply keeps its action buttons, so an old button can't act on a route that has since changed.
+ *    The buttons sit inside the reply, under the question they answer, and are labelled by it.
+ *  - New messages are scrolled into view only if the person was already at the end of the conversation; someone
+ *    reading older messages gets a "Jump to the latest reply" button instead of being pulled away.
  */
 (function (root) {
 'use strict';
@@ -17,36 +22,71 @@ const conv = {awaiting: null, from: null, to: null, fromGPS: false, busy: false,
 /* ------------------------------------------------------------ rendering */
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 const plain = reply => Ask.replyText(reply);
-// Bring the start of a new message into view (the sticky composer would cover the end of a long one at 'nearest').
-function scrollTo(node) { node.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); }
+/* ------------------------------------------------------------ scrolling */
+// The conversation scrolls inside the journey panel; the composer is sticky at its bottom.
+const scroller = () => $('sheet-content');
+const motion = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+let lastId = 0;
+/** The end of the conversation (the newest message) is in view above the composer, give or take a few lines, so a new
+ *  message may scroll into view. Measured from the message, not the panel: suggestions sit between it and the composer. */
+function atEnd() {
+  const last = $('ask-log').lastElementChild; if (!last) return true;
+  const r = last.getBoundingClientRect(), s = scroller().getBoundingClientRect();
+  return r.bottom <= $('ask-form').getBoundingClientRect().top + 120 && r.bottom >= s.top;
+}
+/** Show a new message without hiding it behind the composer: the whole of it, with the message before it if both fit,
+ *  or else its start. Never moves focus. */
+function reveal(li) {
+  const s = scroller(), view = s.getBoundingClientRect(), composer = $('ask-form').getBoundingClientRect().height;
+  const room = s.clientHeight - composer - 12, prev = li.previousElementSibling;
+  const top = el => el.getBoundingClientRect().top - view.top + s.scrollTop;
+  const end = top(li) + li.offsetHeight;
+  let target;
+  if (prev && end - top(prev) <= room) target = end - room;      // the question and its answer together
+  else if (li.offsetHeight <= room) target = end - room;          // the whole message
+  else target = top(li) - 8;                                       // a long message: its start
+  s.scrollTo({top: Math.max(0, Math.max(target, s.scrollTop)), behavior: motion()});
+  $('ask-jump').hidden = true;
+}
 function postUser(text) {
-  const li = el('li', 'msg msg-user'); li.append(el('p', 'who', 'You'), el('p', 'msg-text', text));
-  $('ask-log').append(li); scrollTo(li);
+  const li = el('li', 'msg msg-user'); li.append(el('p', 'who visually-hidden', 'You'), el('p', 'msg-text', text));
+  $('ask-log').append(li); reveal(li); // you just sent it, so it's always shown
   conv.started = true; $('ask-restart').hidden = false;
 }
+const AVATAR = '<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-route"/></svg>';
 /** focus: move focus to the reply (after a button); otherwise announce it once and leave focus in the text field. */
 function postPathway(reply, {focus = false, silent = false} = {}) {
   // Older replies keep their text but lose their controls, so nothing old can act on a route that has changed since.
   document.querySelectorAll('#ask-log .msg-actions').forEach(n => n.remove());
   document.querySelectorAll('#ask-log button.route-pick').forEach(b => { const d = el('div', 'route-pick is-static'); d.append(...b.childNodes); b.replaceWith(d); });
+  const follow = atEnd(); // decided before the new message changes the scroll height
   const li = el('li', 'msg msg-pathway'); li.tabIndex = -1;
-  li.append(el('p', 'who', 'Pathway'));
-  (reply.paras || []).forEach(t => li.append(el('p', 'msg-text', t)));
-  if (reply.list && reply.list.length) { const l = el(reply.ordered ? 'ol' : 'ul', 'msg-list'); reply.list.forEach(t => l.append(el('li', '', reply.ordered ? t.replace(/^\d+\.\s*/, '') : t))); li.append(l); }
-  if (reply.cards && reply.cards.length) li.append(routeCards(reply.cards));
-  (reply.after || []).forEach(t => li.append(el('p', 'msg-text', t)));
-  if (reply.note) li.append(el('p', 'msg-note small muted', reply.note));
+  const avatar = el('span', 'msg-avatar'); avatar.innerHTML = AVATAR;
+  const body = el('div', 'msg-body');
+  li.append(avatar, body);
+  body.append(el('p', 'who visually-hidden', 'Pathway'));
+  (reply.paras || []).forEach(t => body.append(el('p', 'msg-text', t)));
+  if (reply.list && reply.list.length) { const l = el(reply.ordered ? 'ol' : 'ul', 'msg-list'); reply.list.forEach(t => l.append(el('li', '', reply.ordered ? t.replace(/^\d+\.\s*/, '') : t))); body.append(l); }
+  if (reply.cards && reply.cards.length) body.append(routeCards(reply.cards));
+  (reply.after || []).forEach(t => body.append(el('p', 'msg-text', t)));
+  if (reply.note) body.append(el('p', 'msg-note small muted', reply.note));
+  if (reply.question) body.append(el('p', 'msg-text msg-question', reply.question));
   // Main action first, then the rest, with Undo always last so it never sits above the choice being asked for.
   const all = reply.actions || [], rank = a => a.do === 'undo' ? 2 : a.primary === false ? 1 : 0;
   const actions = all.map((a, i) => [a, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map(x => x[0]);
   if (actions.length) {
-    const g = el('div', 'msg-actions'); g.setAttribute('role', 'group'); g.setAttribute('aria-label', 'Options for this reply');
+    const g = el('div', 'msg-actions'); g.setAttribute('role', 'group');
+    // The buttons answer the question just above them: label the group with it, so it's read on entering the group.
+    const q = [...body.querySelectorAll('.msg-text')].pop();
+    if (q && /\?$/.test(q.textContent.trim()) && q.textContent.length <= 140) { q.id = 'ask-q' + (++lastId); g.setAttribute('aria-labelledby', q.id); }
+    else g.setAttribute('aria-label', 'Options for this reply');
     actions.forEach((a, i) => { const b = el('button', 'btn' + (i === 0 && a.primary !== false ? ' primary' : ''), a.label); b.type = 'button';
       b.addEventListener('click', () => runAction(a)); g.append(b); });
-    li.append(g);
+    body.append(g);
   }
-  $('ask-log').append(li); scrollTo(li);
+  $('ask-log').append(li);
   renderSuggestions();
+  if (follow) reveal(li); else $('ask-jump').hidden = false; // reading older messages: don't pull them away
   if (silent) return li;
   if (focus) { li.focus({preventScroll: true}); if (act.voiceOn()) act.read(plain(reply)); }
   else act.say(plain(reply));
@@ -66,7 +106,7 @@ function routeCards(cards) {
 }
 function merge(...replies) {
   return replies.filter(Boolean).reduce((m, r) => ({paras: m.paras.concat(r.paras || []), list: (m.list || []).concat(r.list || []), ordered: r.ordered || m.ordered, cards: r.cards || m.cards,
-    after: (m.after || []).concat(r.after || []), note: [m.note, r.note].filter(Boolean).join(' '), actions: m.actions.concat(r.actions || [])}), {paras: [], actions: [], note: ''});
+    after: (m.after || []).concat(r.after || []), note: [m.note, r.note].filter(Boolean).join(' '), question: r.question || m.question, actions: m.actions.concat(r.actions || [])}), {paras: [], actions: [], note: ''});
 }
 const alsoActions = q => ({actions: (q.also || []).map(a => ({do: 'ask', label: a.label, primary: false}))});
 function renderSuggestions() {
@@ -109,6 +149,11 @@ async function handle(q, snap, focus) {
     case 'unverified': return out(Ask.unverifiedReply(snap));
     case 'live': return out(merge(Ask.liveReply(q.topic, snap), alsoActions(q)));
     case 'fact': return out(Ask.factReply(q.topic, snap));
+    case 'preview': return out(Ask.previewReply(snap));
+    case 'distance': return out(Ask.distanceReply(snap));
+    case 'routeend': return out(Ask.routeEndReply(snap));
+    case 'exitwhich': return out(Ask.exitWhichReply(snap));
+    case 'arrived': return out(Ask.arrivedReply(snap));
     case 'clarify': return out(Ask.clarifyReply(q, snap));
     case 'outside': return out(Ask.outsideReply(q.what, snap, conv.misses - 1));
     case 'term': return out(Ask.termReply(q.term));
@@ -187,8 +232,11 @@ async function next(lead, focus) {
   }
   const hasRoute = s.routes.length && !s.routes[0].illustrative;
   const changes = (conv.from && (!s.start || conv.from.name !== s.start.name)) || conv.fromGPS || (conv.to && (!s.end || conv.to.name !== s.end.name));
-  if (hasRoute && changes) return postPathway(merge(lead, {paras: ['This will replace your current route from ' + s.start.name + ' to ' + s.end.name + '.'],
-    actions: [{do: 'confirm', label: 'Replace it'}, {do: 'keep', label: 'Keep current route', primary: false}]}), {focus});
+  if (hasRoute && changes) {
+    const from = conv.fromGPS ? 'your location' : (conv.from || s.start).name, to = (conv.to || s.end).name;
+    return postPathway(merge(lead, {paras: ['You already have a route from ' + s.start.name + ' to ' + s.end.name + '.']}, {question: 'Replace it with a route from ' + from + ' to ' + to + '?',
+      actions: [{do: 'confirm', label: 'Replace route'}, {do: 'keep', label: 'Keep current route', primary: false}]}), {focus});
+  }
   return confirmJourney(lead, focus);
 }
 /** Both places are known and nothing would be replaced: set them in the planner and find routes straight away. */
@@ -263,6 +311,8 @@ async function runAction(a) {
     }
     case 'where': { const r = await working('Finding your location…', () => act.whereAmI()); return postPathway({paras: [r.text]}, {focus}); }
     case 'audiomode': act.audioMode(); return postPathway({paras: ['Audio mode is on. The conversation stays here; the planner is now one readable column with large controls.']}, {focus});
+    case 'preview': postPathway({paras: ['Showing “Before you go” in the planner.']}, {silent: true}); return act.preview();
+    case 'arrival': postPathway({paras: ['Showing the arrival details in the planner.']}, {silent: true}); return act.arrival();
     case 'exits': if (act.exits()) return postPathway({paras: ['Showing the station exits in the planner.']}, {silent: true}); return postPathway({paras: ['Station exits appear when your start or destination is an MRT station.']}, {focus});
     case 'clearjourney': act.clearJourney(); return postPathway({paras: ['Journey cleared. Where would you like to go?']}, {focus});
   }
@@ -286,9 +336,24 @@ function mount(actions) {
   const input = $('ask-input');
   $('ask-form').addEventListener('submit', e => { e.preventDefault(); const t = input.value; input.value = ''; send(t); });
   $('ask-restart').addEventListener('click', () => restart(true));
+  $('ask-jump').addEventListener('click', () => { const li = [...document.querySelectorAll('#ask-log .msg-pathway')].pop(); if (li) { reveal(li); li.focus({preventScroll: true}); } });
+  scroller().addEventListener('scroll', () => { if (!$('ask-jump').hidden && atEnd()) $('ask-jump').hidden = true; }, {passive: true});
+  keyboardInset();
   // On phones, give the conversation room while typing (the on-screen keyboard takes the lower half of the screen).
   input.addEventListener('focus', () => { if (act.isPhone()) act.setSheet('full'); });
   welcome();
+}
+/* The on-screen keyboard: phone browsers overlay it on the page rather than resizing the layout, which can leave the
+ * composer underneath it. The visual viewport says how much is covered; the composer is lifted by that amount. */
+function keyboardInset() {
+  const vv = root.visualViewport; if (!vv) return;
+  const update = () => {
+    const covered = Math.max(0, root.innerHeight - vv.height - vv.offsetTop);
+    // Below ~80 px it's browser chrome (address bar), not a keyboard.
+    document.documentElement.style.setProperty('--kb', (covered > 80 ? covered : 0) + 'px');
+    if (covered > 80 && document.activeElement === $('ask-input')) { const last = $('ask-log').lastElementChild; if (last && atEnd()) reveal(last); }
+  };
+  vv.addEventListener('resize', update); vv.addEventListener('scroll', update); update();
 }
 root.PathwayAskUI = {mount};
 })(window);

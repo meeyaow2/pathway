@@ -24,7 +24,8 @@ A message can carry a journey and one or more needs at once ("I'm at Orchard MRT
 | **Live conditions** | "Is the lift working?"; "What if the lift isn't working?"; "Does this route have shelter?"; "Is the mall open?" | Says Pathway has no live or on-site information on that, says what the map does record, and offers what it can do instead (for example avoid a particular lift). |
 | **Vision and hearing** | "I'm blind"; "I'm deaf" | Notes it without changing routes. Offers Audio Mode for vision needs (a button, never switched on automatically) and says everything is shown as text. |
 | **Terms** | "What does no stairs recorded mean?" | Explains Pathway's own labels in the About page's words. |
-| **Other actions** | "Where am I?"; "Swap start and end"; "Which exit?"; "Start guidance"; "Back to the map"; "Start again" | Uses the planner's own actions. Location, guidance and reading aloud only start from a button. |
+| **Before you go and arrival** (Phase 7) | "What should I know before leaving?"; "How far is the journey?"; "Where does this route end?"; "Which exit am I using?"; "Have I reached my destination?" | Restates the planner's Journey Preview, arrival details and GPS guidance state ([journey-preview.md](journey-preview.md#ask-pathway)). Without guidance and a GPS fix it never says you've arrived, and it never confirms an entrance. |
+| **Other actions** | "Where am I?"; "Swap start and end"; "Show the exits"; "Start guidance"; "Back to the map"; "Start again" | Uses the planner's own actions. Location, guidance and reading aloud only start from a button. |
 
 ### When it can't help: five different replies
 
@@ -58,12 +59,35 @@ When two settings disagree for the routes on screen, the reply says so: "You ask
 
 ## Layout
 
-- **Phones.** "Ask" is a tab in the bottom bar. The conversation opens in the bottom sheet at half height, so the search card and part of the map stay visible. Focusing the message field expands the sheet so the keyboard doesn't cover the conversation. The planner's sample-place chips under the search card are hidden while Ask is open on a phone, to leave room for the conversation. Suggestions under the conversation leave out anything the newest reply already offers as a button.
+- **Phones.** "Ask" is a tab in the bottom bar. The conversation opens in the bottom sheet at full height (the handle still collapses it to show the map), and planning a route from Ask leaves the sheet and the conversation where they are. Coming back to the tab opens the conversation at its latest message. The planner's sample-place chips under the search card are hidden while Ask is open on a phone, to leave room for the conversation. Suggestions under the conversation leave out anything the newest reply already offers as a button.
 - **Route cards in replies.** Routes appear as compact cards (time, distance, stairs, lifts, crossings) rather than paragraphs. Choosing a card selects that route on the map and in the planner. Cards in older replies turn into plain text, so they can't act on a route that has changed.
 - **Desktop.** The conversation sits in the side panel beside the map. Reply bubbles stay within the panel's width.
+- **Who's speaking.** Your messages are purple bubbles on the right; Pathway's are neutral bubbles on the left with a small Pathway mark. Each message also starts with a "You" / "Pathway" label that only screen readers read, so side and colour are never the only cue. See [Conversation layout](#conversation-layout-pr-8-december-2026).
 - **Audio Mode.** The conversation joins the single readable column.
 
 ![Ask Pathway on a desktop: the conversation in the side panel, the route on the map](screenshots/phase6/ask-desktop.png)
+
+## Conversation layout (PR #8, December 2026)
+
+A refinement of how the conversation looks and scrolls. Parsing, routing and accessibility data are unchanged. The request described a mobile screenshot, but no screenshot arrived, so the "before" problems below are from Pathway's own screenshots at 390 px and 1280 px. They are **technical and design findings**, not user research.
+
+| Problem before | Change |
+|---|---|
+| Every message had an uppercase "PATHWAY" or "YOU" label and the same bordered box, so the sender was hard to see at a glance. | Purple bubbles on the right for you, neutral ones on the left with the Pathway mark. The sender label stays for screen readers but is no longer shown. |
+| Planning from Ask shrank the panel to half height, so a route reply filled the visible space and your own message scrolled out of view. | Ask opens at full height on phones and planning from Ask doesn't resize the panel. |
+| The confirmation said "This will replace your current route…" with "Replace it" and "Keep current route": a statement, not a question. | "You already have a route from A to B." then, in bold, "Replace it with a route from C to B?", with "Replace route" and "Keep current route" under it. The buttons group is labelled by the question. |
+| Each new message was scrolled to the top of the view, even while you were reading an older one. | New messages appear only if you were already at the latest one; otherwise "Jump to the latest reply" appears. When a message is revealed, the question and its answer are shown together if they fit, then the whole reply, then (for a long reply) its start. Focus never moves for this. |
+| The composer was fixed for the tab bar but not for the on-screen keyboard, which phone browsers lay over the page. | The composer is lifted by the area the keyboard covers (from the visual viewport). Changes under 80 px, such as the browser toolbar, are ignored. |
+
+| | Before | After |
+|---|---|---|
+| Phone, confirmation | ![Before: boxed PATHWAY label, statement and two buttons in a half-height panel](screenshots/phase7/before-chat-phone-confirm.png) | ![After: purple user bubble, Pathway bubble with a bold question and buttons under it](screenshots/phase7/after-chat-phone-confirm.png) |
+| Phone, route reply | ![Before: the route reply fills the half-height panel](screenshots/phase7/before-chat-phone-routes.png) | ![After: the question and route reply together in a full-height panel](screenshots/phase7/after-chat-phone-routes.png) |
+| Desktop side panel | ![Before: desktop conversation with boxed labels](screenshots/phase7/before-chat-desktop-confirm.png) | ![After: desktop conversation with bubbles](screenshots/phase7/after-chat-desktop-confirm.png) |
+
+![At 320 px with large text and high contrast: the confirmation and both buttons above the message field](screenshots/phase7/after-chat-320-large-contrast.png)
+
+Checked by `tests/e2e-chat.js` (85 checks): at 320, 375, 390, 768, 1024 and 1440 px, every message names its sender for screen readers and the bubbles sit on the right sides; the latest reply and its buttons are never behind the composer (or, for a reply taller than the space, its start is in view); buttons are at least 44 × 44 px; no sideways scrolling; a new reply doesn't move the conversation while you're scrolled up; a simulated keyboard lifts the field above it; large text with high contrast at 320 px; keyboard focus moves to a reply after a chosen action; Audio mode speaks each reply once; axe WCAG 2.2 AA on the Ask page. The on-screen keyboard is **simulated**: a real phone keyboard and real screen readers are still to be tested (device checklist AP2 and AP13).
 
 ## Refinement (December 2026)
 
@@ -120,7 +144,10 @@ Every row is a regression test in `tests/ask.test.js`.
 | difference between these two routes | compare |
 | Is there a way without using the lift? | with a route: choose a lift on it to avoid; without: Prefer lifts off |
 | I can't take this staircase | choose a staircase on the route to avoid |
-| Are there any accessible entrances? | no entrance data; says where the route ends |
+| Are there any accessible entrances? | no entrance data; gives the measured route-end gap |
+| What should I know before leaving? / Journey preview | the Journey Preview |
+| Where does this route end? / Which exit am I using? / How far is the journey? | route end, chosen exit, distance (Phase 7) |
+| Have I reached my destination? | only answered from GPS guidance; otherwise says it can't tell |
 | make the directions easier to follow | simpler instructions (it used to read "follow" as a destination) |
 | What if the lift isn't working? / Does this route have shelter? | no live data, with what the map records |
 | I do not use a wheelchair, but avoid stairs | wheelchair settings off + Avoid stairs on |
@@ -211,6 +238,7 @@ There's no Pathway server and no AI service. Messages stay in the page and are c
 ### Automated (this repository)
 
 - **Unit tests** (`tests/ask.test.js`, 26 tests; full unit suite 66/66): parsing, including every sentence in the refinement brief, negation, changing your mind, spelling, ambiguity and live questions; place choice; and that every reply is built only from the route snapshot passed in, with no verdicts, no "verified" claims and the right reply type for each kind of miss.
+- **Conversation layout** (`tests/e2e-chat.js`): 85/85, see [Conversation layout](#conversation-layout-pr-8-december-2026).
 - **Browser tests** (`tests/e2e.js`, "Phase 6: Ask Pathway"): scenarios A–F above on an emulated iPhone 13, scenario B with a desktop keyboard session, route-card selection, older cards turning static, single announcements, and layout and axe checks at five sizes and states. **159/159 browser checks pass.**
 - **Comparison** (`tests/ask-compare.js`): scenario G counts, above.
 - **Service worker** (`tests/sw-upgrade.js`): 5/5.

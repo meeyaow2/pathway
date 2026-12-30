@@ -73,9 +73,11 @@ function summarise(route, details, ctx = {}) {
   for (const [which, p] of [['end', ctx.end], ['start', ctx.start]]) {
     if (!p) continue;
     const word = which === 'end' ? 'Ends' : 'Starts';
-    if (p.exit) add(which + '-exit', which === 'end' ? 'Arrival point' : 'Starting point', word + ' at ' + p.station + ' ' + p.exit + '. Exit location is official LTA data' +
+    const ar = which === 'end' && ctx.arrival && ctx.arrival.mention ? ctx.arrival : null; // the route ends some way from the point (arrival.js)
+    if (p.exit) add(which + '-exit', which === 'end' ? 'Arrival point' : 'Starting point', (ar ? 'Ends about ' + ar.gapRounded + ' m from ' : word + ' at ') + p.station + ' ' + p.exit + '. Exit location is official LTA data' +
       (ctx.exitsMeta && ctx.exitsMeta.updated ? ' (updated ' + ctx.exitsMeta.updated + ')' : '') + '. Lift or step-free access at this exit isn’t in open data', 'verified', {accessUnknown: true});
-    else if (which === 'end') add('end-entrance', 'Arrival point', p.station ? 'Ends at the station centre. Choose an exit for a more precise arrival point' : 'Ends at the address point, not a specific entrance. Entrance data isn’t available', 'unknown');
+    else if (which === 'end') add('end-entrance', 'Arrival point', p.station ? (ar ? 'Ends about ' + ar.gapRounded + ' m from the station centre' : 'Ends at the station centre') + '. Choose an exit for a more precise arrival point'
+      : (ar ? 'Ends about ' + ar.gapRounded + ' m from the destination’s map point (straight line), not at a specific entrance' : 'Ends close to the destination’s map point, not at a specific entrance') + '. Entrance data isn’t available', 'unknown');
   }
   // Local demo reports near the route
   const near = (ctx.reports || []).filter(r => Number.isFinite(r.lat) && Number.isFinite(r.lng) && distToRoute(r, route.geometry || []) <= 30);

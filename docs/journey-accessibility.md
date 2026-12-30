@@ -37,7 +37,7 @@ Each route card shows up to four compact chips, such as *No stairs recorded · N
 - When a start or destination is an MRT station, chosen from the official station results or recognised by name, a **Station exits** chooser appears. Exits are sorted by straight-line distance towards the other end of the journey; the nearest 6 are shown, with "All N exits" for the rest.
 - Choosing an exit makes it the exact start or arrival point and recalculates the routes. The summary then says: *"Starts at Orchard MRT Station Exit 3. Exit location is official LTA data (updated 2026-10-16). Lift or step-free access at this exit isn't in open data."*
 - Exits are drawn on the map as small circles; tapping one shows the same caveat.
-- **Not available:** which exits have lifts, ramps or step-free access (no open dataset), and building entrances (no reliable open data). For buildings, the route ends at the address point and the summary says so.
+- **Not available:** which exits have lifts, ramps or step-free access (no open dataset), and building entrances (no reliable open data). For buildings, the route ends near the search result's map point, not at an entrance; since Phase 7 the summary gives the straight-line gap ([journey-preview.md](journey-preview.md)).
 
 ## Address search reliability
 | Layer | When | Policy |

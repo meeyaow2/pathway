@@ -59,6 +59,19 @@ MAPSTYLE=liberty ONLY=mobile node tests/perf.js 2   # force a basemap or a profi
 
 **After the compact redesign** (same method, mobile, median of 3): search usable 0.72 s, map loaded 4.8 s, repeat-visit map 1.05 s. The performance gains are unchanged.
 
+**Phase 7 (Journey Preview and arrival, 28 December 2026).** Same method, local server, median of 3 runs, measured twice against `main` back to back:
+
+| Profile | Metric | `main` | Phase 7 |
+|---|---|---|---|
+| Mobile | First paint | 0.71–0.75 s | 0.71–0.76 s |
+| | Search usable | 0.84–0.86 s | 0.89 s |
+| | Map loaded | 5.03–5.07 s | 4.99–5.16 s |
+| Desktop | Search usable | 0.10 s | 0.10 s |
+| | Map loaded | 3.2–3.3 s | 3.3–3.4 s |
+| Both | App files | 9 files, 82 KB compressed | 10 files, 91 KB compressed |
+
+`arrival.js` (4 KB compressed) first loaded as a deferred script, which made mobile "search usable" about 170 ms slower because the first screen waited for one more request. It now loads straight after start-up, alongside the map, and the planner waits for it only before building the accessibility summary. The remaining ~40 ms on the throttled phone is the extra code in `app.js`, `ask.js` and `audio.js`. No dependencies were added. After the pre-merge arrival review (one run of 3, same method): mobile search usable 0.90 s, map loaded 5.05 s, app files 93 KB compressed, so within run-to-run noise.
+
 **Map style switching** reuses the single map instance; the browser test checks that the map is created exactly once. Styles are applied with `setStyle(…, {diff: false})`. The default "diff" mode silently dropped the route and report layers, because it doesn't fire `style.load`. That was a bug, now fixed.
 
 The desktop map time barely changed in this test environment because every OneMap tile request took about 1 s to reach the test machine, which is outside Singapore. Phones and computers in Singapore should see much shorter tile times, but that wasn't measured. **Re-run `tests/perf.js` against the live URL after deployment** to confirm the numbers on GitHub Pages.

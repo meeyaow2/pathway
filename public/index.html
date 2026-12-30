@@ -93,6 +93,14 @@
      <div class="row-between"><h3 class="h3" id="routes-heading">Route options</h3><span class="muted small" id="route-source">Awaiting addresses</span></div>
      <div id="routes" class="routes" role="group" aria-labelledby="routes-heading"></div>
      <p class="callout" id="safety"><strong>Not verified for accessibility.</strong> Routes use community map data; check kerbs, slopes, lifts and crossings yourself.</p>
+     <section class="preview hidden" id="journey-overview" aria-labelledby="preview-heading">
+      <div class="row-between"><h3 class="h3" id="preview-heading">Before you go</h3><button type="button" class="btn" id="preview-read"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Read aloud</button></div>
+      <div id="preview-body"></div>
+      <details class="preview-more" id="preview-more">
+       <summary>Arrival details, directions and sources</summary>
+       <div id="preview-detail"></div>
+      </details>
+     </section>
      <section class="entrances hidden" id="entrances" aria-labelledby="entrances-heading"></section>
      <div class="cta-row">
       <button type="button" id="plan" class="btn primary">Get walking directions</button>
@@ -127,6 +135,7 @@
       </dl>
       <p class="latest" id="latest-instruction">Choose a start and destination to hear the route.</p>
       <p id="journey-message" class="muted live-only">Start guidance to follow your approximate progress with GPS.</p>
+      <div class="arrival-now live-only" id="arrival-now" hidden><p id="arrival-now-text"></p><button type="button" class="btn" id="arrival-review">Arrival details</button></div>
       <div class="meter live-only" role="progressbar" id="journey-progress" aria-label="Estimated journey progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="journey-fill"></div></div>
       <div class="journey-stats live-only"><span id="journey-distance">Remaining: —</span><span id="journey-accuracy">GPS accuracy: —</span></div>
       <div class="guidance-controls live-only" role="group" aria-label="Guidance controls">
@@ -204,6 +213,7 @@
      <p id="ask-status" class="small muted ask-status" role="status"></p>
      <div class="ask-suggest" id="ask-suggest" role="group" aria-label="Suggested questions"></div>
      <form id="ask-form" class="ask-composer" novalidate>
+      <button type="button" class="ask-jump" id="ask-jump" hidden><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>Jump to the latest reply</button>
       <label for="ask-input" class="field-label">Your message</label>
       <div class="ask-row">
        <input id="ask-input" type="text" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" maxlength="200" placeholder="e.g. Orchard MRT to Paragon" aria-describedby="ask-hint">

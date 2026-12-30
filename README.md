@@ -24,6 +24,7 @@ Pathway is designed with a broad range of people in mind, including wheelchair u
 - **Compare walking options.** View a standard walking route alongside a wheelchair-profile route designed to avoid steps that are recorded in OpenStreetMap data. Both are computed, not independently verified. When both profiles choose the same path, Pathway shows one route and says so, instead of implying a choice that doesn't exist.
 - **One flow, shown as it becomes relevant.** Start with the destination and Pathway asks for a start next, offering your current location. Guidance controls appear when guidance starts, directions and fine-grained preferences are one tap away, and Audio mode keeps everything expanded.
 - **Journey Accessibility Summary.** Every route shows what map data records, from stairs and lifts to road crossings, roads without a footway, underground or indoor sections and unpaved surfaces. Each item carries a confidence label (*Official*, *Map data*, *Report* or *Unknown*), and a plain trade-off line compares the routes. Unknowns such as lift status, kerbs, slopes, covered linkways and seating are listed, never hidden. There's no made-up accessibility score.
+- **Before you go.** A short Journey Preview gathers the trip, the selected route, what map data records, where the route really ends and what isn't known, with arrival details, directions and sources one tap away. If the route ends 30 m from a building's map point, Pathway says so, calls it a straight line, and says the entrance isn't verified. Guidance announces "the end of the mapped route", only with good GPS, and never claims you've reached an entrance.
 - **Choose an MRT exit.** Official LTA exit locations let you start or end at a specific exit. Which exits have lifts isn't in open data, and Pathway says so.
 - **Search that keeps working.** Official MRT stations are always searchable. Suggestions back off when the search service is busy, and an explicit search falls back to OpenStreetMap Nominatim.
 - **When something changes.** Reroute from your position, compare options, choose another exit, report a barrier, or **avoid a specific lift, stairs or crossing** and get routes around it.
@@ -31,7 +32,7 @@ Pathway is designed with a broad range of people in mind, including wheelchair u
 - **Personalise the experience.** Explore accessibility preferences and presentation options, including larger text, high contrast, spoken updates, and simplified directions.
 - **Plan and follow a journey without the map.** *Audio mode* is built for blind and low-vision people. It hides the map, uses one readable column with large Start, Pause, Repeat and Stop controls, and reads concise updates:
   - route comparisons and upcoming instructions
-  - remaining distance, GPS accuracy, possible off-route and arrival
+  - distance to the end of the mapped route, GPS accuracy, possible off-route, and a cautious end-of-route message
   - **Where am I?** (an approximate nearby place)
 
   Updates come either from Pathway's own voice or through your screen reader, never both at once. Crossings, stairs and lifts are described with their uncertainty. Pathway never says it's safe to cross.
@@ -81,6 +82,8 @@ The website source lives in [`public/`](public/), with design and research notes
 | [Deployment](docs/deployment.md) | GitHub Pages workflow, the artifact failure root cause, service-worker updates |
 | [Product experience audit](docs/product-experience.md) | Phase 4 audit, five priorities, before/after, scenarios, assumptions to test, data gaps |
 | [Usability validation (Phase 5)](docs/research/README.md) | Assumptions register, research plan, participant materials, device and field checklists, Singapore data review, evidence audit |
+| [Phone preview](docs/phone-preview.md) | Testing an unmerged branch on a phone through a temporary HTTPS tunnel, and removing it afterwards |
+| [Journey Preview and arrival](docs/journey-preview.md) | Phase 7: "Before you go", where routes really end, arrival states, entrance-data limits, tests |
 | [Ask Pathway](docs/ask-pathway.md) | The experimental rule-based conversation: what it understands, limits, accessibility design, testing |
 | [Phase 6 feasibility](docs/research/phase-6-feasibility.md) | Audit, OpenAI API feasibility, costs and security, future AI architecture, voice input |
 | [OneMap Barrier-Free Access routing](docs/research/onemap-bfa.md) | What SLA's BFA routing offers, access and licensing, and a proposed integration |
@@ -95,7 +98,7 @@ node tests/serve.js
 
 Open http://127.0.0.1:8765/pathway/. This mimics GitHub Pages: it serves under the `/pathway/` path with gzip compression and the same cache lifetime.
 
-Any static server also works, for example `python3 -m http.server 8765 -d public`. Add `?mode=audio` to open audio mode directly.
+Any static server also works, for example `python3 -m http.server 8765 -d public`. Add `?mode=audio` to open audio mode directly. To open a branch on a phone (GPS needs HTTPS), see [Phone preview](docs/phone-preview.md).
 
 ### Run tests
 
@@ -109,6 +112,18 @@ End-to-end browser test, with a local site running (it includes the Ask Pathway 
 
 ```bash
 node tests/e2e.js
+```
+
+Journey Preview and arrival browser test (Phase 7 scenarios A–G, layouts from 320 to 1440 px, keyboard; optional `AXE_PATH`):
+
+```bash
+node tests/e2e-arrival.js
+```
+
+Ask Pathway conversation layout test (who's speaking, the composer never covering a reply, scrolling, a simulated on-screen keyboard, large text, high contrast, Audio mode and keyboard use, from 320 to 1440 px; optional `AXE_PATH`):
+
+```bash
+node tests/e2e-chat.js
 ```
 
 Service-worker upgrade test (needs Playwright, no network): checks that a new deploy replaces the previous one even while the browser's 10-minute HTTP cache still holds the old files:
