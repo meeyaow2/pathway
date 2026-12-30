@@ -877,9 +877,10 @@ function startGuidance() {
  const r = state.routes[state.selected];
  guide.active = true; guide.paused = false; guide.waitingAnnounced = false; guide.startedAt = Date.now(); guide.tracker.reset(); setPause(false);
  const ar = arrivalInfo(); // the arrival-point limit, once, in a sentence: details stay in the preview
- // The limits before the first instruction, so the instruction is the last thing heard.
- notify('Guidance started. ' + A.routeBrief(r) + ' Pathway uses approximate GPS and can’t detect crossings, obstacles or entrances.' +
-  (ar && ar.mention ? ' ' + ar.spoken.split('. ')[0] + '.' : '') + ' ' + A.lead('First', guide.tracker.firstInstruction()), {key: 'start' + Date.now(), interrupt: true});
+ // Live guidance speaks only the immediate instruction. A full route narration is a separate opt-in action.
+ // Introduce GPS uncertainty briefly, then wait for fresh positions before any next maneuver.
+ notify('GPS guidance started. Position is approximate; Pathway cannot verify crossings, obstacles or entrances. ' +
+  A.lead('First', guide.tracker.firstInstruction()), {key: 'start' + Date.now(), interrupt: true});
  watchGPS(); keepAwake(true); setFollowButton(true);
  clearInterval(staleTimer); staleTimer = setInterval(() => { if (gpsStale() && !(guide.last && guide.last.stale)) updateJourney(); }, 5000); // notice a lost signal
  $('gps-status').textContent = 'Asking for your location…';
