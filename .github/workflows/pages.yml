@@ -69,7 +69,9 @@ jobs:
           sw = root / 'sw.js'
           sw.write_text(sw.read_text().replace('__BUILD__', 'bc85c009'))
           index = root / 'index.html'
-          index.write_text(index.read_text().replace('<meta name="viewport"', '<meta name="robots" content="noindex,nofollow">\\n<meta name="viewport"', 1))
+          # A real line break: an escaped "\\n" here once left literal text in <head>, which made browsers start <body>
+          # early, so the Content-Security-Policy meta after it was ignored (checked below for every page).
+          index.write_text(index.read_text().replace('<meta name="viewport"', '<meta name="robots" content="noindex,nofollow">\n<meta name="viewport"', 1))
           PY
           test -f public/phase7-preview/index.html
           test -f public/phase7-preview/arrival.js
@@ -81,7 +83,7 @@ jobs:
       - name: Checkout reviewed Phase 8 preview commit
         uses: actions/checkout@v5
         with:
-          ref: 05148607292526f5e493fa5f28870a2f46dc8400
+          ref: 0a0a80875fde2a6f0a532501c294ed2406cfeb7a
           path: phase8-src
           persist-credentials: false
       - name: Prepare separate Phase 8 preview folder
@@ -108,7 +110,7 @@ jobs:
               assert not left, (path.name, left)
               path.write_text(data)
           sw = root / 'sw.js'
-          sw.write_text(sw.read_text().replace('__BUILD__', '05148607'))
+          sw.write_text(sw.read_text().replace('__BUILD__', '0a0a8087'))
           index = root / 'index.html'
           html = index.read_text().replace('<meta name="viewport"', '<meta name="robots" content="noindex,nofollow">\n<meta name="viewport"', 1)
           # Hosting glue, not part of the app: on a first visit the live site's service worker (scope /pathway/) handles
@@ -130,6 +132,39 @@ jobs:
           # The live website and the Phase 7 preview must be untouched by the Phase 8 preparation.
           git diff --exit-code -- public/ ':(exclude)public/sw.js'
           sha256sum --quiet -c "$RUNNER_TEMP/phase7.sum"
+      # Regression check for the deployed pages' <head>: text or a body-only element before the CSP meta makes browsers
+      # close <head> early, and a CSP meta outside <head> is ignored. Fail the deploy rather than serve a page whose
+      # Content-Security-Policy isn't enforced.
+      - name: Check each page's head keeps its Content-Security-Policy
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          HEAD_OK = {'meta', 'link', 'title', 'script', 'style', 'base', 'noscript', 'template'}
+          class Head(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.state = 'before'; self.csp = None; self.problem = None
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if tag == 'head': self.state = 'head'; return
+                  if self.state != 'head': return
+                  if tag not in HEAD_OK: self.problem = self.problem or '<%s> inside <head>' % tag
+                  if tag == 'meta' and (a.get('http-equiv') or '').lower() == 'content-security-policy':
+                      self.csp = 'after-break' if self.problem else 'in-head'
+              def handle_endtag(self, tag):
+                  if tag == 'head': self.state = 'after'
+              def handle_data(self, data):
+                  if self.state == 'head' and data.strip() and not self.cdata_elem:
+                      self.problem = self.problem or 'text %r inside <head>' % data.strip()[:40]
+          bad = []
+          for page in ['public/index.html', 'public/phase7-preview/index.html', 'public/phase8-preview/index.html']:
+              html = open(page, encoding='utf-8').read()
+              h = Head(); h.feed(html)
+              if h.csp != 'in-head': bad.append('%s: CSP meta %s (%s)' % (page, 'missing' if h.csp is None else 'after the head was closed', h.problem))
+              if '\\n<' in html: bad.append(page + ': literal \\n before a tag')
+          assert not bad, bad
+          print('CSP meta inside <head> on every page')
+          PY
       - name: Preview app syntax check
         run: for f in public/phase7-preview/*.js public/phase8-preview/*.js; do node --check "$f"; done
       - uses: actions/configure-pages@v5
