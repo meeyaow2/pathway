@@ -183,8 +183,15 @@
         <label class="check"><input type="radio" name="voice-target" value="voice" id="set-target-voice"> Pathway’s voice <small>(works without a screen reader)</small></label>
         <label class="check"><input type="radio" name="voice-target" value="screenreader" id="set-target-sr"> My screen reader <small>(VoiceOver or TalkBack; avoids two voices at once)</small></label>
        </fieldset>
+       <label class="field-inline voice-pick" for="set-voice">Voice
+        <select id="set-voice" aria-describedby="voice-note"><option value="auto">Automatic</option><option value="default">Device default</option></select></label>
+       <p class="small muted" id="voice-note"></p>
        <label class="field-inline" for="set-rate">Speaking speed
-        <select id="set-rate"><option value="0.8">Slower</option><option value="1">Normal</option><option value="1.2">Faster</option></select></label>
+        <select id="set-rate"><option value="0.7">Much slower</option><option value="0.8">Slower</option><option value="0.9">A little slower</option><option value="1">Normal</option><option value="1.1">A little faster</option><option value="1.2">Faster</option><option value="1.4">Much faster</option></select></label>
+       <div class="btn-row voice-actions">
+        <button type="button" class="btn" id="voice-preview"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Preview voice</button>
+        <button type="button" class="btn" id="voice-stop"><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop speaking</button>
+       </div>
        <label class="check"><input type="checkbox" id="set-vibrate"> Vibration cues <small>(Android; iPhone browsers don’t support vibration)</small></label>
        <label class="check"><input type="checkbox" id="set-wake"> Keep the screen on during guidance</label>
       </details>

@@ -58,6 +58,21 @@ Phase 8 isn't deployed. Run these only on a preview of its branch (see [Phone pr
 | P8-3 | Reset preferences | The confirmation is announced and focused before anything changes; Cancel leaves everything as it was. |
 | P8-4 | Start guidance, then "Something changed?" → "Compare routes" | During guidance, the guidance controls come first; Compare routes brings the routes back and they can be reached and chosen. |
 
+## Voices (Audio Mode)
+
+Not deployed. Run these only on a preview of the voice branch, never on the live site. Note the device, operating system, browser and the voice names you saw: voices differ on every device.
+
+| # | Step | What "Pass" means |
+|---|---|---|
+| V-1 | Open *Voice and alert settings* with *Pathway's voice* chosen | The Voice list shows real voice names and languages, Automatic names the voice it uses, and Device default is offered. No voice in another language is listed. |
+| V-2 | Choose two different voices and two speeds, pressing **Preview voice** each time | Each preview uses the chosen voice and speed, and sounds understandable. Note which voice sounded most natural. |
+| V-3 | Reload, then start guidance on a short walk | The chosen voice and speed are kept, instructions are short and easy to follow, and cautions about crossings, stairs and lifts are still said. |
+| V-4 | During a long message, press **Stop speaking**; then press **Repeat** | Speech stops straight away and nothing queued plays afterwards; Repeat says the latest instruction. |
+| V-5 | With VoiceOver or TalkBack on, choose *My screen reader* and walk a short route | Only the screen reader speaks; Pathway's voice controls are shown as off with the reason; nothing is announced twice. |
+| V-6 | With VoiceOver or TalkBack on and *Pathway's voice* chosen, move through the Voice and speed options | Changing an option doesn't start Pathway speaking over the screen reader. |
+| V-7 | Turn on aeroplane mode after loading, then press **Preview voice** | An on-device voice still speaks, or Pathway says nothing and stays usable. Record what happened. |
+| V-8 | iPhone only: download an enhanced voice (Settings › Accessibility › Spoken Content › Voices), restart Safari, open the Voice list | The new voice is listed (often first under Automatic). Note whether it appeared without a restart. |
+
 ## Ask Pathway
 
 Run these on every platform below, after the main flow, with the same AT. Start from a fresh session (private window, or clear Pathway's data).

@@ -622,3 +622,10 @@ html:not(.pw-route):not(.pw-audio) .skip-link[href="#journey-preview"]{display:n
    and details wrap inside the card instead of widening it. */
 .routes,.route-item{grid-template-columns:minmax(0,1fr)}
 .achip{max-width:100%}
+/* Voice names can be long ("Automatic: Daniel (Enhanced), English (United Kingdom)"): the select takes the row's width and wraps under its label when needed. */
+.voice-settings .field-inline{flex-wrap:wrap}
+.voice-settings .field-inline select{flex:1 1 12rem;min-width:0;max-width:100%}
+.voice-settings #voice-note{margin:4px 0 var(--space-2)}
+.voice-settings .voice-pick{flex-direction:column;align-items:stretch;gap:4px}
+.voice-settings .voice-pick select{flex:none;width:100%}
+.voice-settings .voice-actions{margin:var(--space-2) 0}

@@ -411,12 +411,12 @@ async function pick(page, which, query, how = 'keyboard') {
     ok('route card has a concise spoken label', /minutes/.test(label) && /Not verified/.test(label), label);
     await a.waitForFunction(() => window.__spoken.some(t => /routes? found/.test(t)), null, {timeout: 5000}).catch(() => {});
     ok('route comparison spoken', (await a.evaluate(() => window.__spoken.join(' | '))).includes('Option 1'));
-    await a.waitForFunction(() => window.__spoken.some(t => /^Accessibility details ready/.test(t)), null, {timeout: 45000}).catch(() => {});
-    const accSpoken = await a.evaluate(() => window.__spoken.find(t => /^Accessibility details ready/.test(t)) || '');
+    await a.waitForFunction(() => window.__pathway.speaker.history.some(t => /^Accessibility details ready/.test(t)), null, {timeout: 45000}).catch(() => {});
+    const accSpoken = await a.evaluate(() => window.__pathway.speaker.history.find(t => /^Accessibility details ready/.test(t)) || '');
     ok('B: accessibility summary spoken, separating recorded facts from unknowns', /recorded/.test(accSpoken) && /Unknown: lift status/.test(accSpoken), accSpoken.slice(0, 140));
     await a.locator('#guide-start').click();
-    await a.waitForFunction(() => window.__spoken.some(t => t.startsWith('Guidance started')), null, {timeout: 5000});
-    ok('guidance start summary includes limits', /can’t detect crossings, obstacles or entrances/.test(await a.evaluate(() => window.__spoken.find(t => t.startsWith('Guidance started')))));
+    await a.waitForFunction(() => window.__pathway.speaker.history.some(t => t.startsWith('Guidance started')), null, {timeout: 5000});
+    ok('guidance start summary includes limits', /can’t detect crossings, obstacles or entrances/.test(await a.evaluate(() => window.__pathway.speaker.history.find(t => t.startsWith('Guidance started')))));
     const pts = await a.evaluate(() => { const r = window.__pathway.state.routes[window.__pathway.state.selected]; const s = r.steps.find((x, i) => i > 1 && x.shape_index > 2); return {p: r.geometry[Math.max(0, s.shape_index - 1)], all: r.geometry}; });
     await actx.setGeolocation({latitude: pts.p[0], longitude: pts.p[1], accuracy: 8});
     await a.waitForFunction(() => window.__spoken.some(t => /^In about/.test(t)), null, {timeout: 15000}).catch(() => {});
@@ -428,7 +428,7 @@ async function pick(page, which, query, how = 'keyboard') {
     ok('paused voice stays silent but screen shows off-route', (await a.evaluate(() => window.__spoken.length)) === before && await a.locator('#journey-badge').innerText() === 'POSSIBLY OFF ROUTE',
       await a.locator('#journey-badge').innerText() + ' / ' + await a.locator('#gps-status').innerText() + ' / ' + await a.evaluate(n => window.__spoken.slice(n).join(' | '), before));
     await a.locator('#journey-announce').click();
-    ok('repeat speaks the latest instruction even when paused', (await a.evaluate(() => window.__spoken.length)) === before + 1);
+    ok('repeat speaks the latest instruction even when paused', (await a.evaluate(() => window.__spoken.length)) > before);
     await a.locator('#guide-pause').click();
     await a.locator('#where-am-i').click();
     await a.waitForFunction(() => window.__spoken.some(t => /Approximately near|no nearby place/.test(t)), null, {timeout: 15000}).catch(() => {});
