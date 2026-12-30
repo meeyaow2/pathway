@@ -134,7 +134,7 @@
      <section class="entrances hidden" id="entrances" aria-labelledby="entrances-heading"></section>
      <div class="cta-row">
       <button type="button" id="plan" class="btn primary">Get walking directions</button>
-      <button type="button" id="cta-start" class="btn primary hidden"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Start guidance</button>
+      <button type="button" id="cta-start" class="btn primary hidden"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Start GPS guidance</button>
       <button type="button" id="save" class="btn icon-only" aria-label="Save this journey"><svg class="icon"><use href="#i-heart"/></svg></button>
      </div>
 
@@ -153,7 +153,7 @@
       <div class="meter live-only" role="progressbar" id="journey-progress" aria-label="Estimated journey progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="journey-fill"></div></div>
       <div class="journey-stats live-only"><span id="journey-distance">Remaining: —</span><span id="journey-accuracy">GPS accuracy: —</span></div>
       <div class="guidance-controls live-only" role="group" aria-label="Guidance controls">
-       <button type="button" id="guide-start" class="btn primary" aria-label="Start guidance"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Start</button>
+       <button type="button" id="guide-start" class="btn primary" aria-label="Start live GPS guidance"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>Start GPS</button>
        <button type="button" id="guide-pause" class="btn" aria-pressed="false" aria-label="Pause voice" disabled><svg class="icon" aria-hidden="true"><use href="#i-pause"/></svg><span>Pause</span></button>
        <button type="button" id="journey-announce" class="btn" aria-label="Repeat latest instruction"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Repeat</button>
        <button type="button" id="guide-stop" class="btn" aria-label="Stop guidance" disabled><svg class="icon" aria-hidden="true"><use href="#i-stop"/></svg>Stop</button>
@@ -221,7 +221,7 @@
       <p id="route-detail" class="muted">Choose a start and destination to see step-by-step directions.</p>
       <details class="steps-more" id="steps-more"><summary id="steps-summary">Show steps</summary>
        <ol id="steps" class="steps"></ol>
-       <button type="button" id="read-summary" class="btn"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Read route aloud</button>
+       <button type="button" id="read-summary" class="btn"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Read full route (not live guidance)</button>
       </details>
      </section>
 
