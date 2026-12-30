@@ -83,7 +83,7 @@ jobs:
       - name: Checkout reviewed Phase 8 preview commit
         uses: actions/checkout@v5
         with:
-          ref: 207f48150aafaf60486ad5ae223a7cd2cb2a1ce6
+          ref: bea9bcb6ff8a9d45ca72ebb25187340e935a8845
           path: phase8-src
           persist-credentials: false
       - name: Prepare separate Phase 8 preview folder
@@ -110,7 +110,7 @@ jobs:
               assert not left, (path.name, left)
               path.write_text(data)
           sw = root / 'sw.js'
-          sw.write_text(sw.read_text().replace('__BUILD__', '207f4815'))
+          sw.write_text(sw.read_text().replace('__BUILD__', 'bea9bcb6'))
           index = root / 'index.html'
           html = index.read_text().replace('<meta name="viewport"', '<meta name="robots" content="noindex,nofollow">\n<meta name="viewport"', 1)
           # Hosting glue, not part of the app: on a first visit the live site's service worker (scope /pathway/) handles
