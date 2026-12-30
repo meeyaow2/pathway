@@ -117,6 +117,12 @@ Service-worker upgrade test (needs Playwright, no network): checks that a new de
 node tests/sw-upgrade.js
 ```
 
+Service-worker scope test (needs Playwright, no network): checks that the live app's worker doesn't serve or store pages in other subfolders of `/pathway/`, such as the hosted previews, and that the live app still works offline:
+
+```bash
+node tests/sw-scope.js
+```
+
 Ask Pathway compared with the planner for the same task (taps, typing and time to routes, on an emulated phone):
 
 ```bash

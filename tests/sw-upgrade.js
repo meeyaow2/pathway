@@ -28,7 +28,31 @@ const results = []; const ok = (n, p, i = '') => { results.push(p); console.log(
     await p.goto(url, {waitUntil: 'networkidle'}); await p.evaluate(() => navigator.serviceWorker.ready); await p.reload({waitUntil: 'networkidle'});
     ok('first deploy cached under its build ID', (await p.evaluate(() => caches.keys())).includes('pathway-shell-build-one'));
     deploy('build-two', 'DEPLOY-TWO'); // within the 10-minute HTTP cache window
-    await p.reload({waitUntil: 'networkidle'}); await p.waitForTimeout(1500); await p.reload({waitUntil: 'networkidle'}); await p.waitForTimeout(800);
+    await p.reload({waitUntil: 'networkidle'});
+    // Wait for the upgrade itself rather than a fixed time. Chrome checks for a new worker about a second after the page
+    // has loaded, then installs it, then activates it (activate deletes old app caches). Measured here: updatefound
+    // ~1.4 s after load, activated ~1 s later. Fixed waits of 1.5 s + 0.8 s raced that and failed on slower runs.
+    const upgrade = await p.evaluate(() => new Promise(resolve => {
+      const sw = navigator.serviceWorker, t0 = performance.now(), log = [], mark = n => log.push(n + '@' + Math.round(performance.now() - t0));
+      let reg = null;
+      // Done when the new deploy's worker (it created its build's cache while installing) is active and controls the page.
+      const check = async () => {
+        reg = reg || await sw.getRegistration();
+        const installedNew = await caches.has('pathway-shell-build-two');
+        if (installedNew && !reg.installing && !reg.waiting && reg.active && reg.active.state === 'activated' && sw.controller === reg.active) resolve({ok: true, log});
+      };
+      sw.getRegistration().then(r => {
+        reg = r;
+        const watch = w => w && w.addEventListener('statechange', () => { mark('worker ' + w.state); check(); });
+        watch(r.installing); watch(r.waiting); watch(r.active); // the new worker may already be activating
+        r.addEventListener('updatefound', () => { mark('updatefound'); watch(r.installing); });
+        sw.addEventListener('controllerchange', () => { mark('controllerchange'); check(); });
+        check();
+      });
+      setTimeout(() => resolve({ok: false, log}), 20000);
+    }));
+    ok('the new deploy’s worker installs, activates and takes control', upgrade.ok, upgrade.log.join(' '));
+    await p.reload({waitUntil: 'networkidle'}); // now served by the new worker, which stores this page under its build
     const st = await p.evaluate(async () => { const shell = (await caches.keys()).filter(k => k.startsWith('pathway-shell-'));
       const cached = await (await (await caches.open(shell[0])).match('access.js', {ignoreSearch: true})).text();
       const served = await (await fetch('access.js')).text(), page = document.querySelector('meta[name=deploy]').content;
