@@ -591,7 +591,7 @@ html.pw-contrast .msg-user{outline:2px solid transparent} /* Windows high contra
 .exit-list{margin-top:6px}
 .exit-list > p{margin:0 0 6px}
 .exit-reset{margin:4px 0 0;font-weight:var(--weight-semibold)}
-.route-why{margin:0;padding:8px 10px;border-left:3px solid var(--color-brand);background:var(--color-brand-soft);border-radius:0 var(--radius-sm) var(--radius-sm) 0;color:var(--color-text)}
+.route-why{margin:0;font-size:.8125rem}
 .compare{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0 10px;background:var(--color-surface)}
 .compare > summary{min-height:var(--tap);display:flex;align-items:center;font-weight:var(--weight-semibold);color:var(--color-text-brand);cursor:pointer;font-size:.875rem}
 .compare[open]{padding-bottom:10px}
@@ -602,9 +602,23 @@ html.pw-contrast .msg-user{outline:2px solid transparent} /* Windows high contra
 .compare-table tbody th{font-weight:var(--weight-semibold);color:var(--color-text-muted)}
 .compare-table .tag{font-size:.6875rem}
 .compare p{margin:6px 0 0}
-html.pw-contrast .route-why,html.pw-contrast .page > section.prefs-summary{border:2px solid var(--color-border)}
+html.pw-contrast .page > section.prefs-summary{border:2px solid var(--color-border)}
 /* Stages (visual planner only; Audio mode always shows everything): nothing about guidance before there's a route,
    and while guiding, guidance first with the planning tools tucked away until "Something changed?" asks for them. */
 .app:not(.audio-mode):not(.has-route) #journey-preview{display:none}
 html:not(.pw-route):not(.pw-audio) .skip-link[href="#journey-preview"]{display:none}
 .app.guiding:not(.audio-mode):not(.show-planning) :is(#prefs-summary,#routes-row,#routes,#journey-overview,#entrances){display:none}
+/* Phase 8 refinement: compact preference sections, "+N more" summary, reason under the suggested card */
+.pref-count{margin-left:6px;font-weight:var(--weight-regular);color:var(--color-text-muted);font-size:.8125rem}
+.pref-more-n{font-weight:var(--weight-regular);color:var(--color-text-muted);white-space:nowrap}
+.prefs-editor .shortcuts{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px;padding:0;list-style:none}
+.prefs-editor .shortcuts li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.prefs-editor .shortcuts .small{line-height:1.35}
+.route-item > .route-why{margin:6px 2px 0;color:var(--color-text-muted);line-height:1.4}
+.routes > .route-why{margin:0 2px 8px;color:var(--color-text-muted)}
+.compare .compare-table + p,.compare > p{margin:6px 0 0}
+.msg-stale{margin-top:6px}
+/* Grid columns never grow past the panel: long chips (e.g. "1 lift (status unknown)" with larger text at 320 px)
+   and details wrap inside the card instead of widening it. */
+.routes,.route-item{grid-template-columns:minmax(0,1fr)}
+.achip{max-width:100%}

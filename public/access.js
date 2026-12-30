@@ -47,10 +47,13 @@ function summarise(route, details, ctx = {}) {
   const items = [], edges = details && details.edges;
   const add = (key, label, text, confidence, extra = {}) => items.push({key, label, text, confidence, ...extra});
   if (edges && edges.length) {
-    const steps = groups(edges, e => e.use === 'steps');
-    add('stairs', 'Stairs', steps.count ? n(steps.count, 'stair section', 'stair sections') + ' recorded in map data (about ' + m(steps.length) + ')' : 'No stairs recorded in map data', 'community', {value: steps.count, flag: steps.count > 0});
-    const lifts = groups(edges, e => e.use === 'elevator'), esc = groups(edges, e => e.use === 'escalator');
-    add('lifts', 'Lifts', lifts.count ? n(lifts.count, 'lift', 'lifts') + ' on this route in map data. Working status unknown' : 'No lifts on this route in map data', 'community', {value: lifts.count, statusUnknown: lifts.count > 0});
+    // Never report fewer stairs or lifts than the route's own directions mention: a lift is often a map node rather
+    // than an edge, so the edge list can miss one that the directions tell you to take.
+    const c = route.counts || {};
+    const steps = groups(edges, e => e.use === 'steps'), nSteps = Math.max(steps.count, c.stairs || 0);
+    add('stairs', 'Stairs', nSteps ? n(nSteps, 'stair section', 'stair sections') + ' recorded in map data' + (steps.length ? ' (about ' + m(steps.length) + ')' : '') : 'No stairs recorded in map data', 'community', {value: nSteps, flag: nSteps > 0});
+    const lifts = groups(edges, e => e.use === 'elevator'), esc = groups(edges, e => e.use === 'escalator'), nLifts = Math.max(lifts.count, c.elevator || 0);
+    add('lifts', 'Lifts', nLifts ? n(nLifts, 'lift', 'lifts') + ' on this route in map data. Working status unknown' : 'No lifts on this route in map data', 'community', {value: nLifts, statusUnknown: nLifts > 0});
     if (esc.count) add('escalators', 'Escalators', n(esc.count, 'escalator', 'escalators') + ' recorded in map data', 'community', {value: esc.count, flag: true});
     const cross = groups(edges, e => e.use === 'pedestrian_crossing');
     add('crossings', 'Road crossings', cross.count ? n(cross.count, 'road crossing', 'road crossings') + ' recorded. Signals, kerbs and tactile paving not known' : 'No road crossings recorded in map data', 'community', {value: cross.count});

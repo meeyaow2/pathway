@@ -19,9 +19,9 @@
   const DEFAULTS = {stepfree: true, lifts: true};
 
   const CATALOGUE = [
-    {k: 'avoidstairs', cls: 'route', label: 'Avoid recorded stairs', short: 'Fewer recorded stairs', does: 'Suggests the route with fewer stair sections recorded in map data.'},
+    {k: 'avoidstairs', cls: 'route', label: 'Avoid recorded stairs', short: 'Avoid recorded stairs', does: 'Suggests the route with fewer stair sections recorded in map data.'},
     {k: 'stepfree', cls: 'route', label: 'Wheelchair-profile routes', short: 'Wheelchair-profile route', does: 'Suggests the route calculated to avoid steps recorded in map data.'},
-    {k: 'lifts', cls: 'route', label: 'Use mapped lifts', short: 'Mapped lifts', does: 'Calculates routes so lifts in map data aren’t treated as a detour. Whether a lift is working isn’t known.'},
+    {k: 'lifts', cls: 'route', label: 'Prefer mapped lifts', short: 'Mapped lifts', does: 'Calculates routes so lifts in map data aren’t treated as a detour. Whether a lift is working isn’t known.'},
     {k: 'shorter', cls: 'route', label: 'Shorter walking', short: 'Shorter walking', does: 'Suggests the shorter route.'},
     {k: 'fewercrossings', cls: 'route', label: 'Fewer road crossings', short: 'Fewer crossings', does: 'Suggests the route with fewer road crossings in map data.'},
     {k: 'simpler', cls: 'route', label: 'Fewer turns', short: 'Fewer turns', does: 'Suggests the route with fewer direction changes.'},
@@ -90,13 +90,22 @@
     return [...a.route, ...a.display].map(p => p.short).join(' · ');
   }
 
+  /** The summary, shortened: the first few by name and how many more. `all` is the full list for screen readers. */
+  function summaryParts(prefs, max = 3) {
+    const a = active(prefs), all = [...a.route, ...a.display].map(p => p.short);
+    return {all, shown: all.length > max + 1 ? all.slice(0, max) : all, more: all.length > max + 1 ? all.length - max : 0};
+  }
+  /** The editor's journey preferences, in the order people look for them (most asked-for first). */
+  const EDITOR_ORDER = ['avoidstairs', 'shorter', 'fewercrossings', 'lifts', 'stepfree', 'simpler', 'avoidroads', 'shelter'];
+
   /** Differences between journey-only settings and saved ones, for "For this journey: …". */
   function overrideLine(override) {
     return Object.entries(override || {}).filter(([k]) => BY_KEY[k]).map(([k, v]) => (v ? '' : 'Not: ') + BY_KEY[k].short).join(' · ');
   }
 
   const n = (x, one, many) => x + ' ' + (x === 1 ? one : many);
-  const m = x => x >= 1000 ? (Math.round(x / 100) / 10) + ' km' : Math.round(x / 10) * 10 + ' m';
+  /** The one distance rule used everywhere in Pathway: whole metres below 1 km, then kilometres to one decimal place. */
+  const m = x => { const v = Number(x); return !Number.isFinite(v) ? '—' : v >= 1000 ? (v / 1000).toFixed(1) + ' km' : Math.round(v) + ' m'; };
   /** The figure for one route-choosing preference, from the route and its accessibility summary (null if unknown). */
   function measure(k, r, metrics) {
     const mt = metrics || {};
@@ -142,6 +151,9 @@
       return out;
     }
     out.profile = !!prefs.stepfree && r.profile === 'wheelchair';
+    const fastest = Math.min(...routes.map(x => x.duration_s || Infinity));
+    out.slower = Math.round(((r.duration_s || 0) - fastest) / 60); // minutes slower than the fastest route (0 when it is the fastest)
+    out.other = routes.find((x, i) => i !== chosen).label;
     const others = routes.map((x, i) => i).filter(i => i !== chosen);
     for (const k of Object.keys(REASON)) {
       if (!prefs[k] && !(k === 'avoidstairs' && prefs.stepfree)) continue;
@@ -149,8 +161,8 @@
       const bs = others.map(i => measure(k, routes[i], mets[i])).filter(x => x != null); if (!bs.length) continue;
       const best = Math.min(...bs), worst = Math.max(...bs);
       const viaStepfree = k === 'avoidstairs' && !prefs.avoidstairs; // stairs counted because of wheelchair routing
-      if (a < best && significant(k, a, best)) out.reasons.push({k, text: REASON[k], figures: FIG[k](a, best), viaStepfree});
-      else if (a > worst && significant(k, a, worst) && !viaStepfree) out.tradeoffs.push({k, text: REASON[k], figures: FIG[k](a, worst)});
+      if (a < best && significant(k, a, best)) out.reasons.push({k, text: REASON[k], figures: FIG[k](a, best), a, b: best, viaStepfree});
+      else if (a > worst && significant(k, a, worst) && !viaStepfree) out.tradeoffs.push({k, text: REASON[k], figures: FIG[k](a, worst), a, b: worst});
       if (k === 'avoidstairs' && a > 0 && best > 0 && a <= best) out.unmet.push({k, text: 'Every route has stairs recorded in map data. The suggested one has the fewest: ' + n(a, 'stair section', 'stair sections') + '.'});
     }
     return out;
@@ -171,6 +183,54 @@
     return s;
   }
 
+  /** How much better the suggested route is on one preference, as a comparison: "2 fewer recorded stair sections". */
+  const BETTER = {
+    avoidstairs: d => n(d, 'fewer recorded stair section', 'fewer recorded stair sections'),
+    fewercrossings: d => n(d, 'fewer road crossing', 'fewer road crossings'),
+    shorter: d => m(d) + ' shorter',
+    simpler: d => n(d, 'fewer step', 'fewer steps') + ' in the directions',
+    avoidroads: d => m(d) + ' less along roads with no mapped footway',
+    shelter: d => m(d) + ' more underground or indoor',
+  };
+  const WORSE = {
+    avoidstairs: d => n(d, 'more recorded stair section', 'more recorded stair sections'),
+    fewercrossings: d => n(d, 'more road crossing', 'more road crossings'),
+    shorter: d => m(d) + ' longer',
+    simpler: d => n(d, 'more step', 'more steps') + ' in the directions',
+    avoidroads: d => m(d) + ' more along roads with no mapped footway',
+    shelter: d => m(d) + ' less underground or indoor',
+  };
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  const list = xs => xs.length < 3 ? xs.join(' and ') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+
+  /**
+   * The suggestion's reason in one or two short sentences, using only differences the route data shows:
+   * "Suggested for “Avoid recorded stairs”: 2 fewer recorded stair sections than the standard walking route.
+   * About 7 min longer." Names the preference that decided it, never says a route is better overall.
+   * @param {object} ex     result of explain()
+   * @param {object} [ctx]  {journey: keys changed for this journey only, routePrefs: any route preference on}
+   * @returns {string} '' when there's nothing to choose between
+   */
+  function reasonText(ex, ctx = {}) {
+    if (!ex || ex.same) return '';
+    const journey = new Set(ctx.journey || []);
+    const own = ex.reasons.filter(x => !x.viaStepfree);
+    // Avoiding stairs already says what wheelchair-profile routing is for, so it's named once.
+    const keys = own.map(x => x.k);
+    if (ex.profile && !keys.includes('avoidstairs')) keys.push('stepfree');
+    const evidence = ex.reasons.map(x => BETTER[x.k](Math.abs(x.b - x.a)));
+    const after = [ex.slower >= 1 ? 'about ' + ex.slower + ' min longer' : ''].concat(ex.tradeoffs.map(x => WORSE[x.k](Math.abs(x.a - x.b)))).filter(Boolean);
+    const tail = after.length ? ' ' + cap(after.join(', ')) + '.' : '';
+    if (keys.length) {
+      const names = list(keys.map(k => '“' + BY_KEY[k].label + '”')) + (keys.every(k => journey.has(k)) ? ' (this journey)' : '');
+      if (evidence.length) return 'Suggested for ' + names + ': ' + list(evidence) + ' than the ' + ex.other.toLowerCase() + '.' + tail;
+      // Wheelchair-profile routing chose it, but map data shows no difference in recorded stairs: say so plainly.
+      return 'Suggested for ' + names + '. Map data shows no difference in recorded stairs.' + tail;
+    }
+    if (!ctx.routePrefs) return ex.slower === 0 ? 'Suggested because it’s faster. You haven’t chosen any route preferences.' : '';
+    return 'Your route preferences don’t separate these routes in map data, so the faster one is suggested.';
+  }
+
   /** Rows for "Compare routes": the same facts for every route, with what isn't known stated, not guessed. */
   function compareRows(routes, metrics, fmt) {
     return routes.map((r, i) => {
@@ -181,6 +241,10 @@
         stairs: stairs == null ? 'Not known' : stairs ? n(stairs, 'section', 'sections') : 'None recorded',
         lifts: lifts == null ? 'Not known' : lifts ? n(lifts, 'lift', 'lifts') + ' (status unknown)' : 'None mapped',
         crossings: cross == null ? 'Not known' : String(cross),
+        // Lengths from the accessibility summary (rounded to 10 m so two routes a few metres apart read the same).
+        roadside: !mt ? 'Not known' : mt.roadside >= 10 ? 'About ' + m(Math.round(mt.roadside / 10) * 10) : 'None recorded',
+        underpass: !mt ? 'Not known' : mt.underpass >= 10 ? 'About ' + m(Math.round(mt.underpass / 10) * 10) : 'None recorded',
+        surface: !mt ? 'Not known' : mt.surface >= 10 ? 'About ' + m(Math.round(mt.surface / 10) * 10) : 'None recorded',
         unknown: 'Kerbs, ramps, slopes, lift status, shelter'};
     });
   }
@@ -190,5 +254,5 @@
     try { const k = '__pathway_test__'; ls.setItem(k, '1'); ls.removeItem(k); return true; } catch { return false; }
   }
 
-  return {VERSION, DEFAULTS, CATALOGUE, BY_KEY, ROUTE_KEYS, SHORTCUTS, migrate, differs, active, summaryLine, overrideLine, measure, explain, explainText, compareRows, storageWorks};
+  return {VERSION, DEFAULTS, CATALOGUE, BY_KEY, ROUTE_KEYS, SHORTCUTS, migrate, differs, active, summaryLine, summaryParts, EDITOR_ORDER, overrideLine, measure, explain, explainText, reasonText, compareRows, storageWorks, fmtDist: m};
 });

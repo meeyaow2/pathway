@@ -144,23 +144,24 @@ const E = (use, len) => ({use, length_m: len, surface: 'paved', tunnel: false, b
 const sumW = Access.summarise({...wheel, geometry: []}, {edges: [E('footway', 900), E('pedestrian_crossing', 5), E('footway', 50), E('pedestrian_crossing', 5), E('footway', 30), E('pedestrian_crossing', 5)]}, {end: {name: 'Paragon'}});
 const sumS = Access.summarise({...standard, geometry: []}, {edges: [E('footway', 300), E('steps', 8), E('footway', 100), E('steps', 6), E('pedestrian_crossing', 5), E('footway', 140)]}, {end: {name: 'Paragon'}});
 const snap = (over = {}) => ({start: {name: 'Orchard MRT Station'}, end: {name: 'Paragon'}, routes: [wheel, standard], summaries: [sumW, sumS], selected: 0, recommended: 0,
-  tagLabel: 'Best match', prefs: {stepfree: true, lifts: true}, exclude: 0, prefLabels: {avoidstairs: 'Avoid stairs', shorter: 'Shorter distance', lifts: 'Prefer lifts', stepfree: 'Step-free where possible'}, ...over});
+  tagLabel: 'Suggested', prefs: {stepfree: true, lifts: true}, exclude: 0, prefLabels: {avoidstairs: 'Avoid stairs', shorter: 'Shorter distance', lifts: 'Prefer lifts', stepfree: 'Step-free where possible'}, ...over});
 
 test('route reply: compact cards whose numbers and labels come from the routes and their summaries', () => {
   const r = Ask.routesReply(snap());
   assert.deepStrictEqual(r.cards.map(c => [c.label, c.time, c.dist, c.selected, c.tags]),
-    [['Wheelchair-profile route', '15 min', '1.0 km', true, ['Best match']], ['Standard walking route', '7 min', '567 m', false, []]]);
+    [['Wheelchair-profile route', '15 min', '1.0 km', true, ['Suggested']], ['Standard walking route', '7 min', '567 m', false, []]]);
   assert.deepStrictEqual(r.cards[1].facts, ['2 stair sections', 'No lifts', '1 crossing']);
-  assert.match(r.note, /avoids stairs recorded in map data/);
+  assert.match(r.note, /^From map data\./);
   assert.match(r.note, /can’t verify that any route is step-free/);
   assert.match(Ask.routesReply(snap({prefs: {}})).note, /Not verified as accessible/);
-  assert.match(Ask.cardText(r.cards[0]), /^Wheelchair-profile route \(Best match\), selected: 15 min, 1\.0 km\. No stairs recorded/);
-  assert.deepStrictEqual(r.actions.map(a => a.label), ['Show on the map', 'Which route is better?', 'What isn’t known?']);
+  assert.match(Ask.cardText(r.cards[0]), /^Wheelchair-profile route \(Suggested\), selected: 15 min, 1\.0 km\. No stairs recorded/);
+  assert.deepStrictEqual(r.actions.map(a => a.label), ['Show on the map'], 'one decision: choosing a route; follow-up questions are suggestions');
+  assert.deepStrictEqual(Ask.suggestions(snap()).slice(0, 2), ['Which route is better?', 'What isn’t known?']);
 });
 
-test('trade-off: when two settings pull in different directions, the reply says so instead of hiding it', () => {
+test('trade-off: when two preferences pull in different directions, the reply says so in one line instead of hiding it', () => {
   const r = Ask.routesReply(snap({prefs: {avoidstairs: true, shorter: true}}));
-  assert.match(r.after[0], /pull in different directions/);
+  assert.match(r.after[0], /^Trade-off: the wheelchair-profile route has fewer recorded stairs/);
   assert.match(r.after[0], /435 m longer/);
   assert.deepStrictEqual(Ask.routesReply(snap()).after, []);
 });
@@ -203,21 +204,21 @@ test('questions about what the route has are answered from map data, with what i
   assert.match(Ask.factReply('liftwhere', snap()).paras.join(' '), /can’t search for the nearest lift/);
 });
 
-test('settings replies say what each setting really changes, and never promise a verified route', () => {
+test('settings replies: one short sentence, say whether it is for this journey, and never promise a verified route', () => {
   const r = Ask.prefsReply({on: ['avoidstairs', 'shorter'], off: [], needs: [], before: {x: 1}}, snap());
-  assert.deepStrictEqual(r.list, ['Avoid stairs: Pathway suggests the option with the fewest stairs recorded in map data.', 'Shorter distance: Pathway suggests the shorter of the two options. It doesn’t search for other routes.']);
-  assert.match(r.note, /choose between them\. Route settings don’t make a route verified/);
-  // Phase 8: changes from Ask are for this journey only unless saved; Undo stays last.
+  assert.strictEqual(r.paras[0], 'I’ll prefer fewer recorded stairs and shorter walking for this journey.');
+  assert.deepStrictEqual(r.list, ['Fewer recorded stairs: Pathway suggests the option with the fewest stairs recorded in map data.', 'Shorter walking: Pathway suggests the shorter of the two options. It doesn’t search for other routes.']);
+  // Changes from Ask are for this journey only unless saved; Undo stays last.
   assert.deepStrictEqual(r.actions, [{do: 'keepprefs', label: 'Save for future journeys', primary: false}, {do: 'undo', arg: {x: 1}, label: 'Undo', primary: false}]);
-  assert.match(r.note, /^For this journey only: your saved preferences haven’t changed\. /);
   const brief = Ask.prefsReply({on: ['avoidstairs', 'shorter'], off: [], needs: [], before: {}}, snap(), {brief: true});
-  assert.deepStrictEqual(brief.paras, ['Turned on “Avoid stairs” and “Shorter distance”.']); // one line, so route cards that follow stay in view on a phone
-  assert.strictEqual(brief.note, 'For this journey only: your saved preferences haven’t changed. These settings choose which of Pathway’s two routes to suggest; they don’t find new routes or make a route verified.');
-  assert.match(Ask.prefsReply({on: ['lifts'], off: [], needs: [], before: {}}, snap()).paras[0], /recalculates the routes/);
+  assert.deepStrictEqual(brief.paras, ['I’ll prefer fewer recorded stairs and shorter walking for this journey.']); // one line, so what follows stays in view on a phone
+  assert.strictEqual(brief.note, '', 'no repeated disclaimer: the routes that follow carry it');
+  assert.match(Ask.prefsReply({on: ['lifts'], off: [], needs: [], before: {}}, snap()).paras[1], /recalculates the routes/);
   const wOff = Ask.prefsReply({on: [], off: ['stepfree'], needs: [{need: 'wheelchair', on: false}], before: {}}, snap());
-  assert.deepStrictEqual(wOff.paras, ['Noted: not a wheelchair user.', 'Turned off: “Step-free where possible”. Pathway won’t use it when suggesting a route.']);
+  assert.deepStrictEqual(wOff.paras, ['Noted: not a wheelchair user. I’ll stop preferring wheelchair-profile routes for this journey.']);
   assert.match(Ask.prefsReply({on: [], off: ['lifts'], needs: [], before: {}}, snap()).paras.join(' '), /can’t avoid every lift/);
   assert.deepStrictEqual(Ask.prefsReply({on: [], off: [], needs: [], before: {}}, snap()).actions, []);
+  assert.doesNotMatch(Ask.replyText(r), /verified route|guaranteed|safe route/i);
   for (const k of Object.keys(Ask.EFFECTS)) assert.doesNotMatch(Ask.EFFECTS[k].text, /guarantee|verified|safe|accessible route/i, k);
   assert.deepStrictEqual(Object.keys(Ask.EFFECTS).filter(k => Ask.EFFECTS[k].effect === 'route'), ['lifts']); // the only setting that changes the calculation
 });
@@ -310,6 +311,6 @@ test('a lasting change is recognised ("always", "from now on") and the reply say
   assert.strictEqual(Ask.parse('From now on avoid stairs').permanent, true);
   assert.strictEqual(Ask.parse('avoid stairs').permanent, false);
   const r = Ask.prefsReply({on: ['avoidstairs'], off: [], needs: [], before: {}, permanent: true}, snap());
-  assert.match(r.note, /^Saved for future journeys on this device\./);
+  assert.strictEqual(r.paras[0], 'Saved. I’ll prefer fewer recorded stairs on future journeys too.');
   assert.ok(!r.actions.some(a => a.do === 'keepprefs'), 'nothing to keep: it is already saved');
 });

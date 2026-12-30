@@ -515,8 +515,12 @@ $('plan').addEventListener('click', planRoutes);
 
 const CONF_ICON = {verified: '✓', community: '', report: '⚑', unknown: '?'}; // community = CSS half-filled circle
 const confBadge = c => '<span class="conf c-' + c + '"><span class="ci" aria-hidden="true">' + CONF_ICON[c] + '</span> ' + Access.CONFIDENCE[c].label + '</span>';
+/** Identifies the current set of routes, so a view built from an earlier set (an Ask reply) can tell it's out of date. */
+const routeSig = () => [state.start && state.start.name + '|' + (state.start.exit || ''), state.end && state.end.name + '|' + (state.end.exit || '')]
+ .concat(state.routes.map(r => r.profile + ':' + Math.round(r.distance_m) + ':' + Math.round(r.duration_s))).join('/');
 function renderRoutes() {
  const box = $('routes');
+ queueMicrotask(() => document.dispatchEvent(new CustomEvent('pathway:routes', {detail: {sig: routeSig(), selected: state.selected}})));
  const rec = state.routes.length > 1 ? recommendIndex(state.routes) : 0;
  const physical = routePrefsOn();
  if (!state.routes.length) {
@@ -537,15 +541,15 @@ function renderRoutes() {
   '<li>No overall accessibility score is given: there’s no validated way to combine these.</li>' +
   '<li><strong>Wheelchair-profile vs standard:</strong> the wheelchair profile avoids steps recorded in map data and assumes a slower pace, so its time is longer even on the same path. Neither profile knows kerb heights, slopes, ramps or whether lifts are working.</li></ul></details>';
  const wc = whyAndCompare(rec);
- box.innerHTML = wc.why + state.routes.map((r, i) => {
+ box.innerHTML = state.routes.map((r, i) => {
   const sm = state.summaries[i], ready = sm && !sm.loading;
-  const tag = state.routes.length > 1 && i === rec ? '<span class="tag">' + (physical ? 'Best match' : 'Fastest') + '</span>' : '';
+  // "Suggested", never "best": the reason underneath says which preference and which map-data figures led to it.
+  const tag = state.routes.length > 1 && i === rec ? '<span class="tag">Suggested</span>' : '';
   const warn = (r.warnings || []).map(w => '<div class="warn">' + esc(w) + '</div>').join('');
   const chipsHtml = r.illustrative ? '' : !ready ? '<span class="achips"><span class="achip loading">Checking accessibility details…</span></span>' :
    '<span class="achips">' + sm.headline.map(it => { const t = Access.chip(it); return t ? '<span class="achip c-' + it.confidence + (it.flag ? ' flag' : '') + '">' + esc(t) + '</span>' : ''; }).join('') + '</span>';
-  const name = A.routeSummary(r, i) + (r.sameAs ? ' The wheelchair and standard profiles chose the same path.' : '') + (tag ? ' ' + (physical ? 'Best match for your needs.' : 'Fastest.') : '') + ' ' + (ready ? sm.headline.map(Access.chip).filter(Boolean).join(', ') + '.' : '') + ' ' + (r.warnings || []).join(' ') + (r.illustrative ? '' : ' Not verified as accessible.');
-  const other = state.routes.length > 1 ? (i === 0 ? 1 : 0) : -1;
-  const trade = ready && other >= 0 && i === state.selected && state.summaries[other] && !state.summaries[other].loading ? Access.compare(sm, state.summaries[other], r, state.routes[other]) : '';
+  // Once the summary is in, the spoken name uses the same stair and lift figures as the chips.
+  const name = A.routeSummary(ready ? {...r, counts: {...r.counts, stairs: sm.metrics.stairs ?? r.counts.stairs, elevator: sm.metrics.lifts ?? r.counts.elevator}} : r, i) + (r.sameAs ? ' The wheelchair and standard profiles chose the same path.' : '') + (tag ? ' ' + (physical ? 'Suggested for your preferences.' : 'Suggested: faster.') : '') + ' ' + (ready ? sm.headline.map(Access.chip).filter(Boolean).join(', ') + '.' : '') + ' ' + (r.warnings || []).join(' ') + (r.illustrative ? '' : ' Not verified as accessible.');
   const details = ready ? '<details class="access-details" data-i="' + i + '"' + (openDetails.has(String(i)) ? ' open' : '') + '><summary>Accessibility details</summary><ul class="access-list">' +
    sm.items.map(it => '<li>' + confBadge(it.confidence) + '<span><strong>' + esc(it.label) + '.</strong> ' + esc(it.text) + '.</span></li>').join('') +
    '</ul><p class="source small muted">' + esc(sm.source) + '.</p><button type="button" class="btn read-access" data-i="' + i + '"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Read details aloud</button></details>' : '';
@@ -553,8 +557,8 @@ function renderRoutes() {
    '<span class="top"><span class="label">' + esc(r.label) + '<span class="selected-mark" aria-hidden="true">✓ Selected</span></span><span class="time">' + (r.illustrative ? '—' : esc(fmtTime(r.duration_s))) + '</span></span>' +
    '<span class="meta"><span>' + esc(r.illustrative ? 'Straight line ' + fmtDist(r.distance_m) : fmtDist(r.distance_m)) + '</span>' + (tag ? tag : '') + '</span>' + chipsHtml +
    (r.illustrative ? '' : '<span class="meta note"><span>' + esc(r.note) + '</span></span>') + warn + '</button>' +
-   (trade ? '<p class="tradeoff small">' + esc(trade) + '</p>' : '') + details + '</div>';
- }).join('') + wc.compare + legend + (first.illustrative ? '<button type="button" class="btn" id="retry-route">Try routing again</button>' : '');
+   (i === rec ? wc.why : '') + details + '</div>';
+ }).join('') + (state.routes.length < 2 ? wc.why : '') + wc.compare + legend + (first.illustrative ? '<button type="button" class="btn" id="retry-route">Try routing again</button>' : '');
  qs('[data-route]', box).forEach(b => b.addEventListener('click', () => {
   state.selected = Number(b.dataset.route); state.userPicked = true; refreshJourneyRoute(); renderRoutes(); drawRoutes(); renderAvoid();
   const r = state.routes[state.selected], sm = state.summaries[state.selected];
@@ -565,28 +569,28 @@ function renderRoutes() {
  renderDetails();
 }
 
-/** Why the suggested route is suggested (only what the route data supports), and a side-by-side comparison. */
+/** Why the suggested route is suggested (only what the route data supports), and how the routes differ. */
 function whyAndCompare(rec) {
  const routes = state.routes; if (!routes.length || routes[0].illustrative) return {why: '', compare: ''};
  const metrics = state.summaries.map(sm => sm && !sm.loading ? sm.metrics : null);
  const ex = P8.explain(routes, metrics, rec, state.prefs), lines = [];
- if (ex.same) lines.push(routes[0].sameAs ? 'One route: the wheelchair and standard profiles chose the same path, so there’s nothing to choose between.' : '');
- else {
-  const why = P8.explainText(ex);
-  if (why) lines.push(why.replace(/^Suggested/, routes[rec].label + ' is suggested'));
-  else if (!routePrefsOn()) lines.push(routes[rec].label + ' is suggested because it’s faster. You haven’t chosen any route preferences.');
-  else lines.push('The routes don’t differ on your route preferences in map data, so the faster one is suggested.');
- }
+ if (ex.same) lines.push(routes[0].sameAs ? 'Both route profiles chose the same path, so there’s one route.' : '');
+ else lines.push(P8.reasonText(ex, {journey: Object.keys(state.override).filter(k => state.override[k]), routePrefs: routePrefsOn()}));
  ex.unmet.forEach(u => lines.push(u.text));
- const why = lines.filter(Boolean).length ? '<p class="route-why small" id="route-why">' + lines.filter(Boolean).map(esc).join(' ') + '</p>' : '';
+ const text = lines.filter(Boolean);
+ const why = text.length ? '<p class="route-why small" id="route-why">' + text.map(esc).join(' ') + '</p>' : '';
  if (routes.length < 2) return {why, compare: ''};
  const rows = P8.compareRows(routes, metrics, {time: fmtTime, dist: fmtDist});
- const facts = [['Time', 'duration'], ['Distance', 'distance'], ['Stairs (map data)', 'stairs'], ['Lifts (map data)', 'lifts'], ['Road crossings', 'crossings']];
- const table = '<div class="compare-scroll"><table class="compare-table"><caption class="visually-hidden">Routes compared</caption><thead><tr><th scope="col"><span class="visually-hidden">Fact</span></th>' +
+ const facts = [['Time', 'duration'], ['Distance', 'distance'], ['Stairs', 'stairs'], ['Lifts', 'lifts'], ['Road crossings', 'crossings'],
+  ['Along roads, no mapped footway', 'roadside'], ['Underground or indoor', 'underpass'], ['Unpaved or compacted', 'surface']];
+ // Only what differs goes in the table; what's the same is one line, so the comparison adds to the cards rather than repeating them.
+ const differ = facts.filter(([, k]) => new Set(rows.map(r => r[k])).size > 1), same = facts.filter(([, k]) => new Set(rows.map(r => r[k])).size === 1);
+ const table = differ.length ? '<div class="compare-scroll" tabindex="0" role="region" aria-label="How the routes differ (table; may scroll sideways)"><table class="compare-table"><caption class="visually-hidden">How the routes differ, from map data</caption><thead><tr><th scope="col"><span class="visually-hidden">Fact</span></th>' +
   rows.map((r, i) => '<th scope="col">' + esc(r.label) + (i === rec ? ' <span class="tag">Suggested</span>' : '') + '</th>').join('') + '</tr></thead><tbody>' +
-  facts.map(([label, k]) => '<tr><th scope="row">' + esc(label) + '</th>' + rows.map(r => '<td>' + esc(r[k]) + '</td>').join('') + '</tr>').join('') +
-  '</tbody></table></div><p class="small muted">Not known for any route: ' + esc(rows[0].unknown.toLowerCase()) + '. Choose a route card above to use it.</p>';
- return {why, compare: '<details class="compare" id="compare-routes"' + (compareOpen ? ' open' : '') + '><summary>Compare routes side by side</summary>' + table + '</details>'};
+  differ.map(([label, k]) => '<tr><th scope="row">' + esc(label) + '</th>' + rows.map(r => '<td>' + esc(r[k]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '<p class="small">The routes don’t differ on anything map data records.</p>';
+ const sameLine = same.length ? '<p class="small"><strong>Same on both:</strong> ' + same.map(([label, k]) => esc(label.toLowerCase()) + ' (' + esc(rows[0][k].toLowerCase()) + ')').join(', ') + '.</p>' : '';
+ return {why, compare: '<details class="compare" id="compare-routes"' + (compareOpen ? ' open' : '') + '><summary>How the routes differ</summary>' + table + sameLine +
+  '<p class="small muted">From map data, not verified. Not known for any route: ' + esc(rows[0].unknown.toLowerCase()) + '.</p></details>'};
 }
 let compareOpen = false;
 document.addEventListener('toggle', e => { if (e.target.id === 'compare-routes') compareOpen = e.target.open; }, true);
@@ -619,14 +623,16 @@ async function renderEntrances() { // returns a promise: callers that move focus
   parts.push('<div class="exit-group" role="group" aria-labelledby="exits-' + which + '"><p class="exit-title" id="exits-' + which + '">' + (which === 'start' ? 'Leaving from ' : 'Arriving at ') + '<strong>' + esc(st.name) + '</strong></p>' +
    '<div class="exit-current"><p>Selected: <strong id="exit-chosen-' + which + '">' + esc(chosen) + '</strong></p><button type="button" class="btn btn-sm" data-exit-toggle="' + which + '" aria-expanded="' + !!open + '" aria-controls="exit-list-' + which + '" aria-describedby="exits-' + which + ' exit-chosen-' + which + '">' + (open ? 'Close' : 'Change exit') + '</button></div>' +
    (reset ? '<p class="small exit-reset" role="status">' + esc(reset) + '</p>' : '') +
-   '<div class="exit-list" id="exit-list-' + which + '"' + (open ? '' : ' hidden') + '>' + (other ? '<p class="small muted">Sorted by straight-line distance ' + (which === 'start' ? 'to your destination' : 'from your start') + '.</p>' : '') + '<div class="chips">' +
+   '<div class="exit-list" id="exit-list-' + which + '"' + (open ? '' : ' hidden') + '><p class="small muted">' + (other ? 'Nearest first, by straight-line distance ' + (which === 'start' ? 'to your destination' : 'from your start') + ', not walking distance. ' : '') +
+    'Official LTA exit locations (updated ' + esc(data.meta.updated) + '). Lift or step-free access at each exit isn’t in open data: check station signs or ask staff.</p><div class="chips">' +
    '<button type="button" class="chip" data-exit-which="' + which + '" data-exit="" aria-pressed="' + !p.exit + '">Station centre</button>' + exits.slice(0, 6).map(btn).join('') + '</div>' +
    (exits.length > 6 ? '<details class="more-exits"><summary>All ' + exits.length + ' exits</summary><div class="chips">' + exits.slice(6).map(btn).join('') + '</div></details>' : '') + '</div></div>');
  }
  box.classList.toggle('hidden', !parts.length);
  $('rec-exit').classList.toggle('hidden', !parts.length);
  if (!parts.length) { box.innerHTML = ''; drawExits(); return; }
- box.innerHTML = '<h3 class="h3" id="entrances-heading">Station exits</h3><p class="small muted">' + confBadge('verified') + ' Exit locations from LTA (updated ' + esc(data.meta.updated) + '). Which exits have lifts or step-free access isn’t in open data: check station signs or ask staff. Distances are straight-line.</p>' + parts.join('');
+ // One short source line; the update date, distances and what isn't known are in each station's exit list.
+ box.innerHTML = '<h3 class="h3" id="entrances-heading">Station exits</h3><p class="small muted exit-source">' + confBadge('verified') + ' Exit locations from LTA. Lift or step-free access at exits isn’t in open data.</p>' + parts.join('');
  qs('[data-exit-which]', box).forEach(b => b.addEventListener('click', () => { exitOpen[b.dataset.exitWhich] = false; exitReturn = b.dataset.exitWhich; chooseExit(b.dataset.exitWhich, b.dataset.exit); }));
  qs('[data-exit-toggle]', box).forEach(b => b.addEventListener('click', () => {
   const w = b.dataset.exitToggle; exitOpen[w] = !exitOpen[w]; renderEntrances().then(() => {
@@ -1059,20 +1065,29 @@ function renderPrefs() {
  // The editor is closed on load: build its controls only when it's opened (or already open), and just apply settings now.
  if ($('prefs-editor').hidden) { $('pref-groups').innerHTML = ''; applyDisplay(); return; }
  const cat = cls => P8.CATALOGUE.filter(p => p.cls === cls);
- const openNodata = $('pref-nodata')?.open;
+ const route = P8.EDITOR_ORDER.map(k => P8.BY_KEY[k]).concat(cat('route').filter(p => !P8.EDITOR_ORDER.includes(p.k)));
+ // Collapsed sections remember whether they were open; Display opens by itself when something in it is on.
+ const was = id => { const d = $(id); return d ? d.open : null; };
+ const onIn = list => list.filter(p => state.prefs[p.k]).length;
+ const count = n => n ? ' <span class="pref-count">' + n + ' on</span>' : '';
+ const displayOpen = was('pref-display') ?? onIn(cat('display')) > 0;
+ const section = (id, title, open, inner, n) => '<details class="pref-more" id="' + id + '"' + (open ? ' open' : '') + '><summary><span>' + title + count(n) + '</span></summary>' + inner + '</details>';
  $('pref-groups').innerHTML =
-  '<fieldset class="pref-set"><legend>Quick start <span class="muted">(optional)</span></legend><p class="small muted" id="shortcut-help">Each one only turns preferences on. You can untick any of them below.</p><div class="shortcuts">' +
-   P8.SHORTCUTS.map(sc => '<button type="button" class="chip" data-shortcut="' + sc.id + '" aria-describedby="shortcut-help sc-' + sc.id + '">' + esc(sc.label) +
-    '</button><span class="visually-hidden" id="sc-' + sc.id + '">Turns on ' + sc.keys.map(k => P8.BY_KEY[k].label).join(', ') + '</span>').join('') + '</div></fieldset>' +
-  '<fieldset class="pref-set"><legend>Choosing a route</legend><p class="small muted">Pathway calculates up to two routes. These choose which one it suggests; they can’t find a new route.</p>' + cat('route').map(prefRow).join('') + '</fieldset>' +
-  '<fieldset class="pref-set"><legend>Display and alerts</legend>' + cat('display').map(prefRow).join('') + '</fieldset>' +
-  '<details class="pref-more" id="pref-nodata"' + (openNodata ? ' open' : '') + '><summary>Needs Pathway can’t check yet</summary><fieldset class="pref-set"><legend class="visually-hidden">Needs Pathway can’t check yet</legend>' +
-   '<p class="small muted">There’s no reliable Singapore data for these, so they never change routes. Tick them and Pathway reminds you they’re unknown.</p>' + cat('nodata').map(prefRow).join('') + '</fieldset></details>';
+  '<fieldset class="pref-set"><legend>Journey preferences</legend><p class="small muted">Pathway calculates up to two routes. These choose which one it suggests; they can’t find a new route.</p>' + route.slice(0, 5).map(prefRow).join('') +
+   section('pref-route-more', 'More journey preferences', was('pref-route-more') ?? onIn(route.slice(5)) > 0, route.slice(5).map(prefRow).join(''), onIn(route.slice(5))) + '</fieldset>' +
+  section('pref-display', 'Display and guidance', displayOpen, '<fieldset class="pref-set"><legend class="visually-hidden">Display and guidance</legend>' + cat('display').map(prefRow).join('') + '</fieldset>', onIn(cat('display'))) +
+  section('pref-nodata', 'Additional needs: data not yet available', !!was('pref-nodata'), '<fieldset class="pref-set"><legend class="visually-hidden">Additional needs: data not yet available</legend>' +
+   '<p class="small muted">There’s no reliable Singapore data for these, so they never change routes. Tick them and Pathway reminds you they’re unknown.</p>' + cat('nodata').map(prefRow).join('') + '</fieldset>', onIn(cat('nodata'))) +
+  section('pref-shortcuts', 'Shortcuts (optional)', !!was('pref-shortcuts'), '<p class="small muted" id="shortcut-help">Each shortcut only turns the preferences listed on. It turns nothing off, and you can untick any of them above.</p><ul class="shortcuts plain">' +
+   P8.SHORTCUTS.map(sc => '<li><button type="button" class="chip" data-shortcut="' + sc.id + '" aria-describedby="sc-' + sc.id + '">' + esc(sc.label) +
+    '</button><span class="small muted" id="sc-' + sc.id + '">Turns on: ' + esc(sc.keys.map(k => P8.BY_KEY[k].label.toLowerCase()).join(', ')) + '</span></li>').join('') + '</ul>');
  qs('[data-pref]', $('pref-groups')).forEach(b => b.addEventListener('change', () => togglePref(b.dataset.pref, b.checked)));
  qs('[data-shortcut]', $('pref-groups')).forEach(b => b.addEventListener('click', () => {
   const sc = P8.SHORTCUTS.find(x => x.id === b.dataset.shortcut), turned = sc.keys.filter(k => !state.prefs[k]);
   turned.forEach(k => setPref(k, true)); state.prefsChosen = true; save();
   renderPrefs(); afterPrefChange(turned);
+  // Show what the shortcut changed: open any collapsed section it turned something on in.
+  turned.forEach(k => { const d = $('pref-' + k)?.closest('details'); if (d) d.open = true; });
   alertSR(turned.length ? 'Turned on: ' + turned.map(k => P8.BY_KEY[k].label).join(', ') + '.' : 'Those preferences were already on.');
  }));
  applyDisplay();
@@ -1101,8 +1116,10 @@ function applyDisplay() {
  if (map) setTimeout(() => map.resize(), 50);
 }
 function renderPrefSummary() {
- const line = P8.summaryLine(state.base), nodata = P8.active(state.base).nodata;
- $('prefs-line').textContent = line || 'None chosen. Pathway suggests the fastest route.';
+ const sp = P8.summaryParts(state.base), nodata = P8.active(state.base).nodata;
+ // Long selections are shortened on screen ("+3 more"); screen readers get the whole list instead.
+ $('prefs-line').innerHTML = !sp.all.length ? 'None chosen. Pathway suggests the fastest route.' : !sp.more ? esc(sp.all.join(' · ')) :
+  '<span aria-hidden="true">' + esc(sp.shown.join(' · ')) + ' <span class="pref-more-n">+' + sp.more + ' more</span></span><span class="visually-hidden">' + esc(sp.all.join(', ')) + '</span>';
  $('prefs-invite').hidden = state.prefsChosen || state.inviteDismissed || !$('prefs-editor').hidden;
  const ov = P8.overrideLine(state.override);
  $('prefs-override').hidden = !ov;
@@ -1268,7 +1285,7 @@ const askActions = {
   routes: state.routes.map(r => ({label: r.label, profile: r.profile, distance_m: r.distance_m, duration_s: r.duration_s, illustrative: !!r.illustrative, sameAs: r.sameAs || null,
    counts: {...r.counts}, steps: r.steps.map(s => ({instruction: s.instruction, short: s.short, kind: s.kind, distance_m: s.distance_m, shape_index: s.shape_index}))})),
   summaries: state.summaries, selected: state.selected, recommended: state.routes.length > 1 ? recommendIndex(state.routes) : 0,
-  tagLabel: routePrefsOn() ? 'Best match' : 'Fastest', prefs: {...state.prefs}, saved: {...state.base}, override: {...state.override}, access: {...state.access}, prefLabels: PREF_LABELS,
+  tagLabel: 'Suggested', sig: routeSig(), prefs: {...state.prefs}, saved: {...state.base}, override: {...state.override}, access: {...state.access}, prefLabels: PREF_LABELS,
   planning: state.planning, exclude: state.exclude.length, guiding: guide.active,
   // Phase 7: the same Journey Preview and arrival details the planner shows, and the GPS guidance state (never guessed).
   preview: currentPreview(), arrival: state.routes.length ? arrivalInfo() : null, startNote: Arrival ? Arrival.startNote(state.routes[state.selected], state.start) : '',

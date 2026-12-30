@@ -76,7 +76,13 @@ Pathway calculates at most two routes (standard and wheelchair profile, or alter
 
 There's no onboarding. On a first visit the summary shows the starting settings and an invitation: "What would make your journey easier? Choosing is optional…" with **Choose preferences** and **Not now**. Routes work without answering. *Not now* is remembered. Anyone who had changed a setting before Phase 8 isn't shown the invitation.
 
-The editor is one compact view: Quick start, Choosing a route, Display and alerts, and the collapsed group of needs Pathway can't check. Every change applies immediately. **Done** (or Escape) closes it and returns focus to Change. **Reset preferences** asks first, then restores the starting settings (wheelchair-profile routes and mapped lifts) without touching Audio mode or voice settings.
+The editor is one compact view (refined 30 Dec):
+- **Journey preferences**, open: *Avoid recorded stairs*, *Shorter walking*, *Fewer road crossings*, *Prefer mapped lifts* and *Wheelchair-profile routes*. *Fewer turns*, *Less walking along roads* and *More underground or indoor* are in **More journey preferences**, collapsed unless one is on.
+- **Display and guidance**, collapsed unless one is on (simpler directions, spoken updates, larger text, high contrast, visual-only alerts, vibration).
+- **Additional needs: data not yet available**, collapsed (ramps, slopes and kerbs, crossing signals, covered linkways, rest stops).
+- **Shortcuts (optional)**, collapsed, last. Each shows "Turns on: …" on screen. A shortcut only turns preferences on, never off, and opens the section it changed so the change is visible.
+
+Collapsed sections show how many are on ("2 on"). Every change applies immediately. **Done** (or Escape) closes it and returns focus to Change. **Reset preferences** asks first, then restores the starting settings (wheelchair-profile routes and mapped lifts) without touching Audio mode or voice settings.
 
 ## Storage, privacy and migration
 
@@ -85,23 +91,31 @@ The editor is one compact view: Quick start, Choosing a route, Display and alert
 - Sent anywhere: nothing about preferences, except that routing is asked to treat lifts normally (`elevator_penalty`) when *Use mapped lifts* is on, as before. Both route profiles are always requested, so the wheelchair profile says nothing about the person. Checked by a browser test that inspects every request.
 - Migration (`PathwayPrefs.migrate`, unit-tested): v3 data keeps every setting, including larger text, contrast, Audio mode, map style and voice settings. v2 data is converted as before. Running it twice changes nothing.
 - Blocked storage: preferences apply for the visit, and the summary says "This browser isn't letting Pathway save preferences, so they'll apply until you close or reload the page."
-- Preview and live site: the Phase 7 phone preview build renames the keys (`pathway-preview-v3`), so it and the live site can't overwrite each other. Phase 8 isn't deployed anywhere. If it's previewed the same way, it must use its own key too. Nothing copies settings between them.
+- Preview and live site: the hosted previews rename the keys (Phase 7 `pathway-preview-v3`, Phase 8 `pathway-phase8-v3`), so they and the live site can't overwrite each other. Nothing copies settings between them. See [phone-preview.md](phone-preview.md#hosted-previews-on-github-pages).
 
 ## Recommendation and alternatives
 
 - Ranking is unchanged (`recommendIndex`): preferences choose between the routes Pathway already calculates. Both routes stay listed. When both profiles produce the same path, one route is shown with that explanation.
-- `PathwayPrefs.explain` gives a reason only where the data shows the suggested route is better, for example "Wheelchair-profile route is suggested because it's the wheelchair-profile route, and you prefer fewer recorded stairs (0 stair sections recorded, against 2)." It names trade-offs ("It doesn't have fewer road crossings (3 road crossings, against 1)"). It gives no reason when the routes are equal, and says when no route meets a preference ("Every route has stairs recorded in map data. The suggested one has the fewest").
-- **Compare routes side by side** shows time, distance, stairs, lifts and crossings for every route, with "Not known for any route: kerbs, ramps, slopes, lift status, shelter".
+- The suggested card has a **Suggested** tag (spoken as "Suggested for your preferences"). There's no "best", "safest" or score.
+- The reason is one muted line under the suggested card, not a panel above the routes (`PathwayPrefs.reasonText`). It names the preference that decided it, gives the difference from map data, and states the cost in time or any preference it does worse on: "Suggested for “Avoid recorded stairs”: 2 fewer recorded stair sections than the standard walking route. About 7 min longer." A journey-only change says "(this journey)". When wheelchair-profile routing chose a route but map data shows no stair difference, it says so. There's no reason when routes are equal, and a note when no route meets a preference ("Every route has stairs recorded in map data. The suggested one has the fewest").
+- Before 30 Dec the reason was circular ("…is suggested because it's the wheelchair-profile route, and you prefer fewer recorded stairs (0 stair sections recorded, against 2)") and sat in a panel above the cards.
+- **How the routes differ** (collapsed) lists only the facts that differ, as a table. Facts that are the same go on one line ("Same on both: lifts (none mapped)"), with "From map data, not verified. Not known for any route: …". The cards no longer repeat a "Compared with…" line.
+
+## One route, the same figures everywhere
+
+The route cards, Before you go, directions, Audio mode's summary and Ask's answers all read the selected route's `distance_m` and `duration_s`, with one rule: whole metres below 1 km, then km to one decimal place. Screen readers hear the same figure ("728 metres"); only live guidance rounds further, because GPS is approximate. When a route changes in the planner (another exit, a recalculation), route options already shown in Ask stop being buttons and say "The routes have changed in the planner since these options." Stair and lift counts never show fewer than the route's own directions mention. Valhalla often maps a lift as a node rather than an edge, and before 30 Dec a card could say "No lifts" while its directions said "Take the elevator". Routing geometry isn't changed to make figures agree. A different exit gives a genuinely different route and distance. Browser test K in `tests/e2e-prefs.js` checks all of this after switching routes, a new journey from Ask, changing an exit and recalculating.
 
 ## Ask Pathway
 
-- A need said in the conversation ("I can't walk far") applies **for this journey only**. The reply says so and offers **Save for future journeys**; Undo stays last. The planner shows "For this journey only: Shorter walking" with **Save for future journeys** and **Use my saved preferences**.
-- Saying "always", "from now on" or "save this as my preference" saves straight away, and the reply says "Saved for future journeys on this device."
+- A need said in the conversation ("I can't walk far") applies **for this journey only**, in one sentence: "I'll prefer shorter walking for this journey." **Save for future journeys** and Undo are secondary buttons, Undo last. The planner shows "For this journey only: Shorter walking" with **Save for future journeys** and **Use my saved preferences**.
+- One decision per reply. With a route already planned, "Orchard MRT to Paragon, I can't walk far" gets: "I'll prefer shorter walking for this journey. You already have a route to Somerset MRT Station. Replace it with a route to Paragon?", with only **Replace route** and **Keep current route**. Routes for the new journey are found once, after Replace. Save and Undo come with them.
+- Saying "always", "from now on" or "save this as my preference" saves straight away: "Saved. I'll prefer fewer recorded stairs on future journeys too."
 - Journey-only changes last until saved, dropped, undone or the page is reloaded.
 
 ## Accessibility
 
-- The editor uses native checkboxes in fieldsets with legends; each has its effect as a description. Shortcuts are buttons whose description lists what they turn on, and the result is announced ("Turned on: …").
+- The editor uses native checkboxes in fieldsets with legends; each has its effect as a description. Collapsed sections are native `<details>`. Shortcuts are buttons described by their visible "Turns on: …" line, and the result is announced ("Turned on: …").
+- The summary shows up to three preferences and "+N more" (four are shown in full). Screen readers get the whole list instead of the shortened one.
 - Change, Done, Escape, Change exit and choosing an exit all move focus predictably and return it to the control that opened the view. Reset asks first and moves focus to the question.
 - Targets are at least 24 × 24 px (checkboxes) and 44 px tall (buttons). No sideways scrolling at 320–1440 px with everything open, including large text at 320 px.
 - Audio mode still shows everything; preferences work the same there.
@@ -129,19 +143,47 @@ The panel is only about 10% shorter: the Journey Preview, guidance and direction
 
 **Startup.** Phase 8 first made search usable about 0.18 s later on the slow phone profile. Throttling CPU and network separately showed it was all network: with CPU throttling alone both versions were ready in about 0.18 s. The local test server, like many hosts, uses HTTP/1.1, which allows 6 connections per host. `prefs.js` became the 7th startup request, so the `app.js` request waited for a free connection (it started 320 ms later). A `<link rel="preload">` for `app.js` straight after the stylesheet starts it first. On the slow profile that gave 0.94 s instead of 1.07 s, first paint about 30 ms later, and map loading unchanged within noise. The remaining 0.05 s is the 8 KB of extra compressed code. GitHub Pages uses HTTP/2, which has no such connection limit, so the difference there is expected to be smaller; see [the hosted preview measurements](phone-preview.md#hosted-previews-on-github-pages).
 
+### Refinement pass (30 December 2026)
+
+Measured back to back against the previous Phase 8 commit (`8d50bc3`) on the same machine and local server, slow phone profile (4× CPU, slow 4G), 9 cold loads and 5 repeat visits each:
+
+| | Before (`8d50bc3`) | After |
+|---|---|---|
+| First paint (cold) | 0.84 s | 0.82 s |
+| Search usable (cold) | 1.01 s | 1.02 s |
+| Map loaded (cold) | 5.55 s | 5.40 s |
+| Search usable (repeat visit, service worker) | 0.20 s | 0.22 s |
+| App files on first load | 11 files, 102 KB compressed | 11 files, 105 KB compressed |
+| Tap a route card to the next frame (median of 6) | 52 ms | 50 ms |
+| Open the preference editor to the next frame (median of 6) | 130 ms | 120 ms |
+| Frames over 50 ms while scrolling the full panel | 0 | 0 |
+
+All differences are within the run-to-run spread (repeat-visit search usable ranged 0.16–0.26 s before and 0.18–0.31 s after). There's no measurable regression, and the 3 KB of extra code is the comparison and reason wording. These are emulated devices on a test machine outside Singapore, not real phones.
+
+Before and after, same script and data (`8d50bc3` on the left):
+
+| | |
+|---|---|
+| **Route cards:** the reason panel above the cards and the "Compared with…" line under each card are gone. One muted line under the suggested card says which preference decided it and what it costs. "Best match" became "Suggested". The lift that the directions mention now shows on the card. | ![](screenshots/phase8/refinement/planner-route.png) |
+| **Preference editor:** grouped into Journey preferences, then collapsed Display and guidance, Additional needs (data not yet available) and Shortcuts. | ![](screenshots/phase8/refinement/preference-editor.png) |
+| **Station exits:** one source line for the panel, then the selected exit and Change exit per station. | ![](screenshots/phase8/refinement/station-exits.png) |
+| **How the routes differ:** only the facts that differ, then what's the same and what isn't known. | ![](screenshots/phase8/refinement/route-comparison.png) |
+| **Ask, replacing a route:** one decision, two buttons. Before, the reply had a disclaimer paragraph and four buttons. | ![](screenshots/phase8/refinement/ask-confirmation.png) |
+| **Ask, route reply:** the route cards and one secondary button. | ![](screenshots/phase8/refinement/ask-route-reply.png) |
+
 ## Tests
 
-| Suite | Result |
+| Suite | Result (30 Dec) |
 |---|---|
-| Unit (`node --test tests/*.test.js`, including `tests/prefs.test.js`, 14 tests) | 108/108 |
-| `tests/e2e-prefs.js` (scenarios A–J, guidance stages, privacy, six widths, axe) | 75/75 |
-| `tests/e2e.js` (preference and exit steps updated for the new controls) | 161/161 |
-| `tests/e2e-arrival.js` (exit step updated) | 63/63 |
+| Unit (`node --test tests/*.test.js`, including reason wording, the summary's "+N more" and the shared distance rule) | 112/112 |
+| `tests/e2e-prefs.js` (scenarios A–J, K route consistency, guidance stages, privacy, six widths, axe) | 91/91 |
+| `tests/e2e.js` | 163/163 |
+| `tests/e2e-arrival.js` | 63/63 |
 | `tests/e2e-chat.js` | 85/85 |
 | `tests/ask-compare.js` | OK |
-| `tests/sw-upgrade.js` | 5/5, and 3/5 once: the same intermittent timing failure seen on `main` |
+| `tests/sw-upgrade.js` | 5/5 in a row (see [deployment](deployment.md) for why it used to fail intermittently) |
 
-Scenarios: **A** first visit, **B** returning, **C** changing and resetting, **D** a journey-only change from Ask, **E** station exits, **F** alternatives and comparison, **G** Ask and the planner sharing preferences, **H** Audio mode, **I** storage blocked, **J** migration from v3 and v2.
+Scenarios: **A** first visit, **B** returning, **C** changing and resetting, **D** a journey-only change from Ask, **E** station exits, **F** alternatives and comparison, **G** Ask and the planner sharing preferences, **H** Audio mode, **I** storage blocked, **J** migration from v3 and v2, **K** the same route and figures in the cards, Before you go, directions, the summary and Ask after switching routes, a new journey from Ask, another exit and a recalculation.
 
 ## Limits and assumptions
 

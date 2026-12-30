@@ -58,7 +58,7 @@ async function chat(browser, message, label) {
   }
   const ms = Date.now() - t0;
   const out = {path: label, taps, typed, turns, clarifications, ms, prefs: await prefsOk(page), routes: await page.locator('.route-card').count(),
-    tradeoffShown: /pull in different directions/.test(t), caveatShown: /can’t verify|Not verified/.test(t), replyHeight: Math.round(await replies().last().evaluate(e => e.getBoundingClientRect().height)), errors};
+    tradeoffShown: /Trade-off:/.test(t), caveatShown: /can’t verify|Not verified/.test(t), replyHeight: Math.round(await replies().last().evaluate(e => e.getBoundingClientRect().height)), errors};
   await ctx.close(); return out;
 }
 

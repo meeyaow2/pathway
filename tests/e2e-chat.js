@@ -87,7 +87,7 @@ async function open(browser, w, {prefs, init = [], h} = {}) {
       return {inside: !!g && last.contains(g), q: q && q.textContent, btns: g ? [...g.querySelectorAll('button')].map(b => b.textContent + (b.classList.contains('primary') ? '*' : '')) : [],
         tall: g ? [...g.querySelectorAll('button')].every(b => b.getBoundingClientRect().height >= 44 && b.getBoundingClientRect().width >= 44) : false};
     });
-    ok(tag + ': the confirmation asks a question, and its buttons sit under it, labelled by it', conf.inside && /^Replace it with a route from .+\?$/.test(conf.q || '') && conf.btns.join('|') === 'Replace route*|Keep current route', JSON.stringify(conf));
+    ok(tag + ': the confirmation asks a question, and its buttons sit under it, labelled by it', conf.inside && /^Replace it with a route (from|to) .+\?$/.test(conf.q || '') && conf.btns.join('|') === 'Replace route*|Keep current route', JSON.stringify(conf));
     ok(tag + ': confirmation buttons are at least 44 × 44 px', conf.tall);
     ok(tag + ': confirmation buttons are not hidden behind the composer', (await covered(p)).length === 0, (await covered(p)).join(', '));
     const of = await overflow(p);

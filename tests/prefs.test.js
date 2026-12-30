@@ -98,3 +98,30 @@ test('storage check copes with blocked storage', () => {
 test('override line shows journey-only differences', () => {
   assert.strictEqual(P.overrideLine({shorter: true, stepfree: false, bogus: true}), 'Shorter walking · Not: Wheelchair-profile route');
 });
+
+test('reason names the preference that decided it, the map-data figures, and the cost in time; never "best"', () => {
+  const routes = [{...route('Wheelchair-profile route', 'wheelchair', 1300, 0, 4), duration_s: 1440}, {...route('Standard walking route', 'pedestrian', 1250, 2, 7), duration_s: 1020}];
+  const both = P.reasonText(P.explain(routes, [], 0, {stepfree: true, avoidstairs: true}), {routePrefs: true});
+  assert.strictEqual(both, 'Suggested for “Avoid recorded stairs”: 2 fewer recorded stair sections than the standard walking route. About 7 min longer.');
+  assert.doesNotMatch(both, /because it’s the wheelchair-profile route/, 'no circular reason');
+  const wc = P.reasonText(P.explain(routes, [], 0, {stepfree: true}), {routePrefs: true});
+  assert.match(wc, /^Suggested for “Wheelchair-profile routes”: 2 fewer recorded stair sections/);
+  const journey = P.reasonText(P.explain(routes, [], 1, {shorter: true}), {routePrefs: true, journey: ['shorter']});
+  assert.strictEqual(journey, 'Suggested for “Shorter walking” (this journey): 50 m shorter than the wheelchair-profile route.');
+  const same = [{...route('A', 'wheelchair', 500, 1, 2), duration_s: 600}, {...route('B', 'pedestrian', 510, 1, 2), duration_s: 500}];
+  assert.match(P.reasonText(P.explain(same, [], 0, {stepfree: true}), {routePrefs: true}), /Map data shows no difference in recorded stairs\. About 2 min longer\.$/);
+  assert.strictEqual(P.reasonText(P.explain(same, [], 1, {}), {routePrefs: false}), 'Suggested because it’s faster. You haven’t chosen any route preferences.');
+  for (const t of [both, wc, journey]) assert.doesNotMatch(t, /best|safest|fully accessible|guaranteed|verified suitable|score/i);
+});
+
+test('summary: two or three by name and "+N more"; the full list is kept for screen readers', () => {
+  const many = {avoidstairs: true, shorter: true, fewercrossings: true, lifts: true, large: true, contrast: true};
+  const sp = P.summaryParts(many);
+  assert.deepStrictEqual(sp.shown, ['Avoid recorded stairs', 'Mapped lifts', 'Shorter walking']);
+  assert.strictEqual(sp.more, 3); assert.strictEqual(sp.all.length, 6);
+  assert.strictEqual(P.summaryParts({avoidstairs: true, shorter: true, lifts: true, large: true}).more, 0, 'never "+1 more": four are shown in full');
+});
+
+test('one distance rule everywhere: whole metres below 1 km, kilometres to one decimal place', () => {
+  assert.deepStrictEqual([P.fmtDist(728), P.fmtDist(999.6), P.fmtDist(1000), P.fmtDist(1249)], ['728 m', '1000 m', '1.0 km', '1.2 km']);
+});

@@ -58,7 +58,7 @@ const overflow = p => p.evaluate(() => { const s = document.getElementById('shee
     ok('B: larger text applied on load; no invitation', await p.evaluate(() => document.documentElement.classList.contains('pw-large')) && await p.locator('#prefs-invite').isHidden());
     await sample(p);
     const why = await p.locator('#route-why').innerText().catch(() => '');
-    ok('B: the suggestion is explained from route data, or not explained at all', /is suggested because|don’t differ on your route preferences|nothing to choose between/.test(why) && !/verified|accessible route|safe/i.test(why), why);
+    ok('B: the suggestion is explained from route data, or not explained at all', /^Suggested for “[^”]+”(?: and “[^”]+”)*(?: \(this journey\))?[:.]|don’t separate these routes|one route|faster/.test(why) && !/best|verified|accessible route|safe/i.test(why), why);
     await c.close();
   }
 
@@ -92,7 +92,7 @@ const overflow = p => p.evaluate(() => { const s = document.getElementById('shee
     await p.fill('#ask-input', 'Orchard MRT to Paragon, I can’t walk far'); await p.press('#ask-input', 'Enter');
     await p.waitForFunction(() => document.querySelectorAll('#ask-log .msg-pathway').length > 1 && document.querySelector('#ask-log .msg-pathway:last-child .route-pick'), null, {timeout: 60000});
     const reply = await p.locator('#ask-log .msg-pathway').last().innerText();
-    ok('D: Ask says the change is for this journey only and offers to save it', /For this journey only/.test(reply) && await p.locator('#ask-log .msg-actions button', {hasText: 'Save for future journeys'}).count() === 1, reply.slice(0, 160));
+    ok('D: Ask says the change is for this journey only and offers to save it', /I’ll prefer shorter walking for this journey\./.test(reply) && await p.locator('#ask-log .msg-actions button', {hasText: 'Save for future journeys'}).count() === 1, reply.slice(0, 160));
     ok('D: saved preferences are unchanged', !(await stored(p)).prefs.shorter);
     await p.click('.tabbar [data-page=planner]');
     ok('G: the planner shows the same journey-only change', /For this journey only: Shorter walking/.test(await p.locator('#prefs-override').innerText()) && await p.evaluate(() => !!window.__pathway.state.prefs.shorter));
@@ -138,7 +138,7 @@ const overflow = p => p.evaluate(() => { const s = document.getElementById('shee
     await sample(p); await full(p);
     const n = await p.locator('.route-card').count(), why = await p.locator('#route-why').innerText().catch(() => '');
     ok('F: both calculated routes stay listed', n === 2 || (n === 1 && /same path/.test(why)), n + ' routes');
-    ok('F: the reason quotes map-data figures', /stair sections? recorded, against \d|faster|don’t differ|same path/.test(why), why);
+    ok('F: the reason quotes map-data figures as a difference, and names the time cost', /\d+ fewer recorded stair sections? than the standard walking route|faster|don’t separate|one route/.test(why) && (!/fewer recorded stair/.test(why) || /min longer|\.$/.test(why)), why);
     if (n === 2) {
       await p.locator('#compare-routes > summary').click();
       const t = await p.locator('#compare-routes').innerText();
@@ -153,7 +153,7 @@ const overflow = p => p.evaluate(() => { const s = document.getElementById('shee
   {
     const {c, p, errors} = await open(browser, {store: {'pathway-v3': {prefs: {stepfree: true, lifts: true}, prefsV: 4, prefsChosen: true, audioMode: true}}});
     ok('H: Audio mode keeps the guidance section visible before a route', await p.locator('#journey-preview').isVisible() && await p.locator('#prefs-summary').isVisible());
-    await p.locator('#prefs-change').click(); await p.locator('[data-pref=simple]').check();
+    await p.locator('#prefs-change').click(); await p.locator('#pref-display > summary').click(); await p.locator('[data-pref=simple]').check();
     ok('H: preferences can be changed in Audio mode', (await stored(p)).prefs.simple === true && (await stored(p)).audioMode === true);
     ok('H: no page errors', errors.length === 0, errors.join(' | '));
     await c.close();
@@ -164,7 +164,7 @@ const overflow = p => p.evaluate(() => { const s = document.getElementById('shee
     const block = () => { const fail = () => { throw new DOMException('blocked', 'SecurityError'); }; Storage.prototype.setItem = fail; Storage.prototype.getItem = fail; };
     const {c, p, errors} = await open(browser, {init: [block]});
     ok('I: the page loads and explains preferences won’t be saved', /isn’t letting Pathway save preferences/.test(await p.locator('#prefs-note').innerText()), await p.locator('#prefs-note').innerText());
-    await p.locator('#prefs-change').click(); await p.locator('[data-pref=large]').check();
+    await p.locator('#prefs-change').click(); await p.locator('#pref-display > summary').click(); await p.locator('[data-pref=large]').check();
     ok('I: preferences still apply for this visit', await p.evaluate(() => document.documentElement.classList.contains('pw-large')));
     ok('I: no page errors', errors.length === 0, errors.join(' | '));
     await c.close();
@@ -206,7 +206,7 @@ const overflow = p => p.evaluate(() => { const s = document.getElementById('shee
   for (const w of [320, 375, 390, 768, 1024, 1440]) {
     const {c, p, errors} = await open(browser, {w, store: {'pathway-v3': {prefs: {stepfree: true, lifts: true, large: w === 320}, prefsV: 4, prefsChosen: true}}});
     await sample(p); if (w < 600) await full(p);
-    await p.locator('#prefs-change').click(); await p.evaluate(() => { const d = document.getElementById('pref-nodata'); if (d) d.open = true; const k = document.getElementById('compare-routes'); if (k) k.open = true; });
+    await p.locator('#prefs-change').click(); await p.evaluate(() => { document.querySelectorAll('#pref-groups details').forEach(d => { d.open = true; }); const k = document.getElementById('compare-routes'); if (k) k.open = true; });
     await p.locator('[data-exit-toggle=start]').click().catch(() => {});
     ok('layout ' + w + ': no sideways scrolling with the editor, exits and comparison open' + (w === 320 ? ' (larger text)' : ''), !(await overflow(p)));
     const small = await p.evaluate(() => [...document.querySelectorAll('#prefs-summary button, #prefs-summary input, #entrances button')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.height < 24 || r.width < 24); }).map(e => e.id || e.textContent.trim().slice(0, 20)));
@@ -218,6 +218,65 @@ const overflow = p => p.evaluate(() => { const s = document.getElementById('shee
     }
     if (OUT && (w === 390 || w === 1440)) await p.screenshot({path: path.join(OUT, 'editor-' + w + '.png')});
     ok('layout ' + w + ': no page errors', errors.length === 0, errors.join(' | '));
+    await c.close();
+  }
+
+  // K. One selected route everywhere: route card, Before you go, directions, Audio summary and Ask agree on time and
+  // distance after switching routes, changing the exit and recalculating. The figures come from the router; these
+  // checks only make sure every view shows the same route, not that the route is right.
+  {
+    const {c, p, errors} = await open(browser, {store: {'pathway-v3': {prefs: {stepfree: true, lifts: true}, prefsV: 4, prefsChosen: true}}});
+    await sample(p); await full(p);
+    const views = () => p.evaluate(() => {
+      const s = window.__pathway.state, r = s.routes[s.selected], txt = id => (document.getElementById(id) || {}).textContent || '';
+      const d = r.distance_m >= 1000 ? (r.distance_m / 1000).toFixed(1) + ' km' : Math.round(r.distance_m) + ' m';
+      const card = document.querySelector('.route-card[aria-pressed=true]');
+      const sm = s.summaries[s.selected], lifts = sm && !sm.loading ? sm.metrics.lifts || 0 : null;
+      return {d, label: r.label, card: card ? card.textContent : '', name: card ? card.getAttribute('aria-label') : '', preview: txt('journey-overview'), detail: txt('route-detail'), title: txt('details-title'), sum: txt('sum-route'), lifts};
+    });
+    const agree = (tag, v) => {
+      const where = {card: v.card.includes(v.d), preview: v.preview.includes(v.d) && v.preview.includes(v.label), directions: v.detail.includes(v.d) && v.title.includes(v.label), audioSummary: v.sum.includes(v.d) && v.sum.includes(v.label)};
+      ok('K ' + tag + ': card, Before you go, directions and Audio summary show the same route and distance (' + v.label + ', ' + v.d + ')', Object.values(where).every(Boolean), JSON.stringify(where));
+      if (v.lifts != null) ok('K ' + tag + ': the card’s spoken name and its chips give the same lift count', (v.lifts ? new RegExp('\\b' + v.lifts + ' lifts? recorded') : /no lifts recorded/).test(v.name), v.name.slice(0, 160));
+    };
+    const askFar = async () => {
+      await p.click('.tabbar [data-page=ask]'); await p.waitForSelector('#ask-log .msg-pathway');
+      const n = await p.locator('#ask-log .msg-pathway').count(); await p.fill('#ask-input', 'How far is it?'); await p.press('#ask-input', 'Enter');
+      await p.waitForFunction(k => document.querySelectorAll('#ask-log .msg-pathway').length > k, n, {timeout: 20000});
+      const t = await p.locator('#ask-log .msg-pathway').last().innerText(); await p.click('.tabbar [data-page=planner]'); await full(p); return t;
+    };
+    let v = await views(); agree('first plan', v);
+    ok('K first plan: Ask gives the same distance for the selected route', (await askFar()).includes('is about ' + v.d), v.d);
+    // Switch to the other route.
+    await p.locator('.route-card[aria-pressed=false]').first().click(); await p.waitForTimeout(300);
+    v = await views(); agree('after switching route', v);
+    ok('K after switching route: Ask follows the new selection', (await askFar()).includes('The ' + v.label.toLowerCase() + ' is about ' + v.d), v.label + ' ' + v.d);
+    // A new journey from Ask (confirmed), then the planner recalculates (a different exit): Ask's options stop being buttons.
+    await p.click('.tabbar [data-page=ask]');
+    let n = await p.locator('#ask-log .msg-pathway').count(); await p.fill('#ask-input', 'Orchard MRT to Paragon'); await p.press('#ask-input', 'Enter');
+    await p.waitForFunction(k => document.querySelectorAll('#ask-log .msg-pathway').length > k, n, {timeout: 60000});
+    n = await p.locator('#ask-log .msg-pathway').count(); await p.locator('#ask-log .msg-actions button', {hasText: 'Replace route'}).click();
+    await p.waitForFunction(k => document.querySelectorAll('#ask-log .msg-pathway').length > k && document.querySelector('#ask-log .msg-pathway:last-child button.route-pick'), n, {timeout: 60000});
+    const hadPicks = await p.locator('#ask-log button.route-pick').count();
+    await p.click('.tabbar [data-page=planner]'); await full(p);
+    await p.waitForFunction(() => window.__pathway.state.summaries.every(x => x && !x.loading), null, {timeout: 60000}).catch(() => {});
+    v = await views(); agree('after a new journey from Ask', v);
+    const before = await p.evaluate(() => window.__pathway.state.routes.map(r => r.distance_m).join());
+    await p.locator('[data-exit-toggle=start]').click(); await p.locator('#exit-list-start [data-exit^="Exit"]').first().click();
+    await p.waitForFunction(b => { const s = window.__pathway.state; return !!s.start.exit && !s.planning && s.routes.length && s.routes.map(r => r.distance_m).join() !== b && s.summaries.every(x => x && !x.loading); }, before, {timeout: 60000}).catch(() => {});
+    await p.waitForTimeout(300);
+    v = await views(); agree('after changing the exit', v);
+    ok('K after changing the exit: Before you go names the chosen exit', new RegExp((await p.evaluate(() => window.__pathway.state.start.exit))).test(v.preview));
+    ok('K after changing the exit: Ask’s earlier route options are no longer buttons and say they’re out of date', hadPicks > 0 && await p.locator('#ask-log button.route-pick').count() === 0 && /routes have changed in the planner/.test(await p.locator('#ask-log').innerText()), 'had ' + hadPicks);
+    ok('K after changing the exit: Ask gives the recalculated distance', (await askFar()).includes('is about ' + v.d), v.d);
+    // Recalculate with a route preference that changes the calculation (mapped lifts).
+    await p.locator('#prefs-change').click(); const prev = await p.evaluate(() => window.__pathway.state.routes.map(r => r.distance_m + ':' + r.duration_s).join());
+    await p.locator('[data-pref=lifts]').uncheck();
+    await p.waitForFunction(b => { const s = window.__pathway.state; return !s.planning && s.routes.length && s.summaries.every(x => x && !x.loading) && (s.routes.map(r => r.distance_m + ':' + r.duration_s).join() !== b || performance.now() > 0); }, prev, {timeout: 60000});
+    await p.waitForFunction(() => !window.__pathway.state.planning, null, {timeout: 60000}); await p.waitForTimeout(500);
+    await p.locator('#prefs-done').click();
+    v = await views(); agree('after recalculating without mapped lifts', v);
+    ok('K: no page errors', errors.length === 0, errors.join(' | '));
     await c.close();
   }
 
