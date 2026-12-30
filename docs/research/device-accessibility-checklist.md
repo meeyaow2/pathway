@@ -39,13 +39,24 @@ Use the same route each time so results are comparable: **Orchard MRT Station �
 | F3 | Enter the destination: "Paragon" | As F2; after choosing, focus lands somewhere sensible and the user knows routes are loading. |
 | F4 | Hear or read the route options | Both cards are reachable; each card's name includes the time, distance, profile and "Not verified as accessible"; the selected state is announced. |
 | F5 | Open Accessibility details for each route | The disclosure state is announced; confidence labels are read as text, not only as colour or icon. |
-| F6 | Choose a station exit | The exit list is reachable; the "step-free access isn't in open data" caveat is encountered before or with the exits; choosing one replans. |
-| F7 | Open and close "Fine-tune preferences" | Expanded and collapsed states announced; the count is read; toggles report on or off. |
+| F6 | Choose a station exit: "Change exit", then an exit | "Selected: Station centre" is read with the station; the expanded state is announced; the "step-free access isn't in open data" caveat is encountered before or with the exits; choosing one replans and focus returns to "Change exit" with the new choice. |
+| F7 | Open "Change" in Your journey preferences, tick one box, then Done | Expanded state announced; each checkbox reads its name, state and what it does; Done returns focus to Change and the summary line reflects the change. |
 | F8 | Start guidance, then Stop | Start and stop are announced once (not twice); the progress area is understandable; Stop is easy to find. |
 | F9 | Audio mode: switch on, plan the same trip, use Repeat and "Where am I?" | The map isn't required at any point; updates come either from Pathway's voice or from the screen reader, never both. |
 | F10 | Recovery: open "Something changed?" and try "Avoid" on a point | Options are reachable and their effects are announced. |
 | F11 | Error: search for "zzzz" and then for a place outside Singapore | Errors are announced and say what to do next. |
 | F12 | Report a barrier (demo) | The dialog traps focus, returns focus on close, and validation errors are announced. |
+
+## Journey preferences (Phase 8)
+
+Phase 8 isn't deployed. Run these only on a preview of its branch (see [Phone preview](../phone-preview.md)), never on the live site.
+
+| # | Step | What "Pass" means |
+|---|---|---|
+| P8-1 | Fresh session: plan a route without touching preferences | The invitation is optional and routes appear without answering it; "Not now" hides it and focus goes somewhere sensible. |
+| P8-2 | Use a Quick start shortcut | What it turned on is announced once, and the boxes it ticked are shown ticked. |
+| P8-3 | Reset preferences | The confirmation is announced and focused before anything changes; Cancel leaves everything as it was. |
+| P8-4 | Start guidance, then "Something changed?" → "Compare routes" | During guidance, the guidance controls come first; Compare routes brings the routes back and they can be reached and chosen. |
 
 ## Ask Pathway
 
@@ -65,6 +76,7 @@ Run these on every platform below, after the main flow, with the same AT. Start 
 | AP10 | Large text, zoom at 200 %, and high contrast | No sideways scrolling; replies, cards and the message field stay readable and reachable. |
 | AP11 | Voice control (iOS Voice Control, Android Voice Access) | Route cards and reply buttons can be activated by their visible names. |
 | AP12 | Switch access (if available) | The field, Send, cards and reply buttons can be reached in a reasonable number of steps. |
+| AP14 | (Phase 8) Say "I can't walk far", then open the planner | The reply says it's for this journey only; the planner reads "For this journey only: Shorter walking"; "Save for future journeys" and "Use my saved preferences" are reachable. |
 | AP13 | With a route already planned, send another journey; then scroll up to an older message and send one more | Each message is read as "You…" or "Pathway…" (the label is for screen readers only); the question "Replace it with a route from …?" is read before its buttons; with the keyboard open, the buttons are above the message field. While you're scrolled up, the new reply doesn't pull the conversation down and "Jump to the latest reply" appears. |
 
 ## Arrival (Phase 7)

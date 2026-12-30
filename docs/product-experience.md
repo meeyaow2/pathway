@@ -49,7 +49,7 @@ This phase was an audit of the live site (https://meeyaow2.github.io/pathway/, `
 - **Solution:**
   - Before guidance, the visual planner shows the route, the first instruction and the "Something changed?" recovery options. Progress, GPS status and the guidance controls appear once guidance starts.
   - Directions collapse behind "Show all N steps".
-  - *Your needs* moves up to sit right after the routes, matching the flow (compare → preferences → choose). It shows the eight quick choices, with the fine-grained preferences collapsed behind "Fine-tune preferences · 2 route settings on", so it stays visible that settings are affecting the suggestion.
+  - *(Phase 4; replaced in Phase 8, see [personalised planning](personalised-planning.md).)* *Your needs* moves up to sit right after the routes, matching the flow (compare → preferences → choose). It shows the eight quick choices, with the fine-grained preferences collapsed behind "Fine-tune preferences · 2 route settings on", so it stays visible that settings are affecting the suggestion.
   - **Audio mode keeps everything expanded**: nothing to hunt for by ear.
 - **Complexity:** medium (CSS states plus test updates); no logic changes.
 - **Data dependencies:** none.
@@ -158,7 +158,7 @@ Phase 5 folds these into the full [assumptions register](research/assumptions-re
 1. Destination-first is the common starting point, and offering the current location as the next step helps rather than surprises.
 2. One card with "both profiles chose this path" is clearer than two near-identical cards, and people understand what the wheelchair profile does and doesn't consider.
 3. Hiding guidance controls until guidance starts reduces confusion for sighted users without hiding anything people look for before starting.
-4. *Your needs* after the route list (rather than before planning) is the right moment to ask, and "Fine-tune preferences · N on" is discoverable.
+4. *Your needs* after the route list (rather than before planning) is the right moment to ask, and "Fine-tune preferences · N on" is discoverable. *(Superseded in Phase 8: preferences are now summarised above the routes, with an editor that opens in place. See [personalised planning](personalised-planning.md).)*
 5. Audio mode users prefer everything expanded over a shorter page.
 
 ## Data gaps (unchanged by this phase)
@@ -170,7 +170,7 @@ Lift status, which MRT exits have lifts, kerb heights, ramps, slopes, tactile pa
 1. **Research before features:** 5–8 moderated sessions covering wheelchair users, blind and low-vision people (with their own VoiceOver or TalkBack set-up), older travellers and people with cognitive needs, built around the six scenarios above.
 2. Real-device testing (not possible in this environment):
    - **iPhone and Android:** after tapping a destination, focus moves to From. Check whether the on-screen keyboard opens and covers "Use my current location". If it does, move focus only when the destination was chosen with a keyboard.
-   - **VoiceOver and TalkBack:** that the "Next, choose…" status is announced once, and that the collapsed "Show all steps" and "Fine-tune preferences" sections are announced as expandable.
+   - **VoiceOver and TalkBack:** that the "Next, choose…" status is announced once, and that the collapsed "Show all steps" section and the preference editor ("Change", Phase 8) are announced as expandable.
    - **Sighted users:** whether anyone looks for "Where am I?" or the GPS status before starting guidance.
 3. If research supports it, move the "Something changed?" options into a persistent guidance bar while guiding.
 4. Only then revisit data: the lift-maintenance proxy described in [future-backend.md](future-backend.md).

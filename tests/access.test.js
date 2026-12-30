@@ -194,3 +194,12 @@ test('samePath: fast enough for long, dense routes', () => {
   const ms = Number(process.hrtime.bigint() - t) / 1e6;
   assert.ok(ms < 250, '10 km dense comparison (4 runs) took ' + ms.toFixed(1) + ' ms');
 });
+
+test('a route never shows fewer stairs or lifts than its own directions mention', () => {
+  // Valhalla often maps a lift as a node, so the edge list has no "elevator" edge while the directions say "Take the elevator".
+  const r = {label: 'Wheelchair-profile route', profile: 'wheelchair', duration_s: 600, distance_m: 700, counts: {stairs: 1, elevator: 1, crossing: 0}, geometry: [], steps: []};
+  const s = Access.summarise(r, {edges: [E('footway', 300), E('footway', 400)]}, {});
+  assert.strictEqual(s.metrics.lifts, 1); assert.strictEqual(s.metrics.stairs, 1);
+  assert.match(s.items.find(i => i.key === 'lifts').text, /^1 lift on this route in map data\. Working status unknown/);
+  assert.match(s.items.find(i => i.key === 'stairs').text, /^1 stair section recorded in map data$/);
+});

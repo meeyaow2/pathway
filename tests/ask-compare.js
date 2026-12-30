@@ -28,10 +28,8 @@ async function planner(browser) {
   await tap('#end-search'); await type('#end-search', 'Paragon');
   await page.waitForSelector('#end-suggestions [role=option]'); await tap('#end-suggestions [role=option]');
   await page.waitForSelector('.route-card', {timeout: 60000});
-  // The settings live in the sheet under "Fine-tune preferences".
-  if (!(await page.locator('[data-pref=avoidstairs]').isVisible())) {
-    if (!(await page.locator('#prefs-more').evaluate(d => d.open))) await tap('#prefs-more > summary');
-  }
+  // The settings live in the preference editor, opened with "Change" in the summary above the routes.
+  if (!(await page.locator('[data-pref=avoidstairs]').isVisible())) await tap('#prefs-change');
   await tap('[data-pref=avoidstairs]'); await tap('[data-pref=shorter]');
   await page.waitForSelector('.route-card', {timeout: 60000});
   const ms = Date.now() - t0;
@@ -60,7 +58,7 @@ async function chat(browser, message, label) {
   }
   const ms = Date.now() - t0;
   const out = {path: label, taps, typed, turns, clarifications, ms, prefs: await prefsOk(page), routes: await page.locator('.route-card').count(),
-    tradeoffShown: /pull in different directions/.test(t), caveatShown: /can’t verify|Not verified/.test(t), replyHeight: Math.round(await replies().last().evaluate(e => e.getBoundingClientRect().height)), errors};
+    tradeoffShown: /Trade-off:/.test(t), caveatShown: /can’t verify|Not verified/.test(t), replyHeight: Math.round(await replies().last().evaluate(e => e.getBoundingClientRect().height)), errors};
   await ctx.close(); return out;
 }
 

@@ -18,6 +18,8 @@ test('distances are rounded for speech', () => {
   assert.strictEqual(A.spokenDistance(23), '20 metres');
   assert.strictEqual(A.spokenDistance(260), '250 metres');
   assert.strictEqual(A.spokenDistance(1260), '1.3 kilometres');
+  // A route's total is spoken with the figure shown on screen, not rounded further.
+  assert.deepStrictEqual([A.spokenRouteDistance(728), A.spokenRouteDistance(1240), A.spokenRouteDistance(1000)], ['728 metres', '1.2 kilometres', '1.0 kilometres']);
   assert.strictEqual(A.spokenDuration(61 * 60), '1 hour 1 minutes');
 });
 

@@ -58,7 +58,7 @@ const AVATAR = '<svg class="icon" aria-hidden="true" focusable="false"><use href
 function postPathway(reply, {focus = false, silent = false} = {}) {
   // Older replies keep their text but lose their controls, so nothing old can act on a route that has changed since.
   document.querySelectorAll('#ask-log .msg-actions').forEach(n => n.remove());
-  document.querySelectorAll('#ask-log button.route-pick').forEach(b => { const d = el('div', 'route-pick is-static'); d.append(...b.childNodes); b.replaceWith(d); });
+  retireCards($('ask-log'));
   const follow = atEnd(); // decided before the new message changes the scroll height
   const li = el('li', 'msg msg-pathway'); li.tabIndex = -1;
   const avatar = el('span', 'msg-avatar'); avatar.innerHTML = AVATAR;
@@ -67,7 +67,7 @@ function postPathway(reply, {focus = false, silent = false} = {}) {
   body.append(el('p', 'who visually-hidden', 'Pathway'));
   (reply.paras || []).forEach(t => body.append(el('p', 'msg-text', t)));
   if (reply.list && reply.list.length) { const l = el(reply.ordered ? 'ol' : 'ul', 'msg-list'); reply.list.forEach(t => l.append(el('li', '', reply.ordered ? t.replace(/^\d+\.\s*/, '') : t))); body.append(l); }
-  if (reply.cards && reply.cards.length) body.append(routeCards(reply.cards));
+  if (reply.cards && reply.cards.length) { body.append(routeCards(reply.cards)); li.dataset.sig = act.snapshot().sig; }
   (reply.after || []).forEach(t => body.append(el('p', 'msg-text', t)));
   if (reply.note) body.append(el('p', 'msg-note small muted', reply.note));
   if (reply.question) body.append(el('p', 'msg-text msg-question', reply.question));
@@ -96,13 +96,38 @@ function postPathway(reply, {focus = false, silent = false} = {}) {
 function routeCards(cards) {
   const box = el('ul', 'msg-routes'); box.setAttribute('aria-label', 'Route options');
   cards.forEach(c => {
-    const item = el('li'), b = el('button', 'route-pick'); b.type = 'button'; b.setAttribute('aria-pressed', String(!!c.selected));
+    const item = el('li'), b = el('button', 'route-pick'); b.type = 'button'; b.setAttribute('aria-pressed', String(!!c.selected)); b.dataset.index = c.index;
     const top = el('span', 'route-pick-top'); top.append(el('strong', '', c.label), el('span', 'route-pick-time', c.time));
-    b.append(top, el('span', 'route-pick-meta', [c.dist].concat(c.tags, c.selected ? ['Selected'] : []).join(' · ')), el('span', 'route-pick-facts', c.facts.join(' · ')));
+    const meta = el('span', 'route-pick-meta', [c.dist].concat(c.tags, c.selected ? ['Selected'] : []).join(' · ')); meta.dataset.base = [c.dist].concat(c.tags).join(' · ');
+    b.append(top, meta, el('span', 'route-pick-facts', c.facts.join(' · ')));
     b.addEventListener('click', () => runAction({do: 'select', arg: c.index}));
     item.append(b); box.append(item);
   });
   return box;
+}
+/** Static copies of route buttons: they keep their text but can no longer select anything. */
+function retireCards(scope) {
+  scope.querySelectorAll('button.route-pick').forEach(b => { const d = el('div', 'route-pick is-static'); d.append(...b.childNodes); b.replaceWith(d); });
+}
+/**
+ * The planner changed its routes or selection (a different exit, a recalculation, a route chosen on the map).
+ * Route options shown in the conversation must not disagree with the planner: if the routes themselves changed, the
+ * old options stop being buttons and say they're out of date; if only the selection changed, "Selected" follows it.
+ */
+function routesChanged(e) {
+  const li = [...document.querySelectorAll('#ask-log .msg-pathway[data-sig]')].pop();
+  if (!li || !li.querySelector('button.route-pick')) return;
+  const {sig, selected} = e.detail;
+  if (li.dataset.sig !== sig) {
+    retireCards(li);
+    if (conv.busy) return; // Ask itself is recalculating: its next reply shows the new options
+    if (!li.querySelector('.msg-stale')) li.querySelector('.msg-routes').after(el('p', 'msg-note msg-stale small', 'The routes have changed in the planner since these options. Ask again to see the current ones.'));
+    return;
+  }
+  li.querySelectorAll('button.route-pick').forEach(b => {
+    const on = Number(b.dataset.index) === selected, meta = b.querySelector('.route-pick-meta');
+    b.setAttribute('aria-pressed', String(on)); meta.textContent = meta.dataset.base + (on ? (meta.dataset.base ? ' · ' : '') + 'Selected' : '');
+  });
 }
 function merge(...replies) {
   return replies.filter(Boolean).reduce((m, r) => ({paras: m.paras.concat(r.paras || []), list: (m.list || []).concat(r.list || []), ordered: r.ordered || m.ordered, cards: r.cards || m.cards,
@@ -138,10 +163,10 @@ async function handle(q, snap, focus) {
   switch (q.intent) {
     case 'empty': return;
     case 'plan': return plan(q, focus);
-    case 'prefs': return out(merge(await applyPrefs(q.prefs, true), alsoActions(q)));
+    case 'prefs': return out(merge(await applyPrefs(q.prefs, true, q.permanent), alsoActions(q)));
     case 'needs': return out(Ask.needsReply(q.notes));
     case 'compare': {
-      const pre = q.prefs.length ? await applyPrefs(q.prefs, false) : null, s = act.snapshot();
+      const pre = q.prefs.length ? await applyPrefs(q.prefs, false, q.permanent) : null, s = act.snapshot();
       if (!s.routes.length) { conv.awaiting = 'end'; return out(merge(pre, {paras: ['Where are you starting from, and where are you going? For example “Orchard MRT to Paragon”.']})); }
       return out(merge(pre, Ask.compareReply(s)));
     }
@@ -185,11 +210,13 @@ async function handle(q, snap, focus) {
   }
 }
 
-async function applyPrefs(prefs, standalone) {
+async function applyPrefs(prefs, standalone, permanent = false, {defer = false} = {}) {
   // A need with its own settings (e.g. a pram) carries them; presets (wheelchair, mobility) are defined by the planner.
   const changes = prefs.map(c => c.need && c.on !== false && Ask.NEEDS[c.need] && Ask.NEEDS[c.need].keys ? {...c, keys: Ask.NEEDS[c.need].keys} : c);
-  const res = act.apply(changes), reply = Ask.prefsReply(res, act.snapshot(), {brief: !standalone});
+  const res = act.apply(changes, {permanent}), reply = Ask.prefsReply(res, act.snapshot(), {brief: !standalone});
   if (res.on.length || res.off.length) conv.lastBefore = res.before;
+  // With a new journey in the same message, the routes are found once, for that journey, not first for the old one.
+  if (res.replan && defer) { conv.replan = true; return reply; }
   if (res.replan) { await working('Recalculating routes with your settings…', () => act.plan()); return merge(reply, Ask.routesReply(act.snapshot(), {lead: 'Updated routes:'})); }
   const s = act.snapshot();
   if (standalone && (res.on.length || res.off.length) && s.routes.length > 1) reply.paras.push('Suggested route now: ' + s.routes[s.recommended].label.toLowerCase() + '.');
@@ -200,7 +227,7 @@ async function applyPrefs(prefs, standalone) {
 /* Plan: resolve the places, ask which one when a name is ambiguous, confirm before replacing a route, then find routes. */
 async function plan(q, focus) {
   if (Ask.PLACE_WORDS.test(q.to) || Ask.PLACE_WORDS.test(q.from)) return postPathway(Ask.clarifyReply({about: 'saved'}, act.snapshot()), {focus});
-  const lead = q.prefs.length ? await applyPrefs(q.prefs, false) : null;
+  const lead = q.prefs.length ? await applyPrefs(q.prefs, false, q.permanent, {defer: !!(q.to || q.from || q.fromGPS)}) : null;
   // A destination typed in the same message as an unclear start ("Raffles to Paragon") waits until the start is chosen.
   if (!q.to && conv.pendingTo) q = {...q, to: conv.pendingTo};
   conv.pendingTo = null;
@@ -233,9 +260,13 @@ async function next(lead, focus) {
   const hasRoute = s.routes.length && !s.routes[0].illustrative;
   const changes = (conv.from && (!s.start || conv.from.name !== s.start.name)) || conv.fromGPS || (conv.to && (!s.end || conv.to.name !== s.end.name));
   if (hasRoute && changes) {
+    // One decision: replace or keep. Anything else from the same message (Save, Undo) waits for the next reply.
+    const sameStart = !conv.fromGPS && (!conv.from || conv.from.name === s.start.name);
     const from = conv.fromGPS ? 'your location' : (conv.from || s.start).name, to = (conv.to || s.end).name;
-    return postPathway(merge(lead, {paras: ['You already have a route from ' + s.start.name + ' to ' + s.end.name + '.']}, {question: 'Replace it with a route from ' + from + ' to ' + to + '?',
-      actions: [{do: 'confirm', label: 'Replace route'}, {do: 'keep', label: 'Keep current route', primary: false}]}), {focus});
+    conv.held = lead ? {actions: lead.actions || [], note: lead.note || ''} : null;
+    return postPathway({paras: (lead ? lead.paras : []).concat([sameStart ? 'You already have a route to ' + s.end.name + '.' : 'You already have a route from ' + s.start.name + ' to ' + s.end.name + '.']),
+      question: sameStart ? 'Replace it with a route to ' + to + '?' : 'Replace it with a route from ' + from + ' to ' + to + '?',
+      actions: [{do: 'confirm', label: 'Replace route'}, {do: 'keep', label: 'Keep current route', primary: false}]}, {focus});
   }
   return confirmJourney(lead, focus);
 }
@@ -251,6 +282,7 @@ async function confirmJourney(lead, focus) {
   return findRoutes(focus, null, lead);
 }
 async function findRoutes(focus, leadText, lead) {
+  conv.replan = false;
   await working('Finding routes. This can take a few seconds…', () => act.plan());
   postPathway(merge(lead, leadText ? {paras: [leadText]} : null, Ask.routesReply(act.snapshot())), {focus});
 }
@@ -287,14 +319,22 @@ async function runAction(a) {
     case 'clearavoid': await working('Recalculating without that change…', () => act.clearAvoid()); return postPathway(Ask.routesReply(act.snapshot()), {focus});
     case 'avoidmenu': return postPathway(Ask.avoidReply(s, [a.arg]), {focus});
     case 'cancel': return postPathway({paras: ['Okay, keeping the current route.']}, {focus});
-    case 'keep': conv.from = conv.to = conv.pendingTo = null; conv.fromGPS = false; conv.awaiting = null; return postPathway({paras: ['Okay, keeping your current route.']}, {focus});
+    case 'keep': { conv.from = conv.to = conv.pendingTo = null; conv.fromGPS = false; conv.awaiting = null; const held = conv.held; conv.held = null;
+      if (conv.replan) { conv.replan = false; await working('Recalculating routes with your preferences…', () => act.plan());
+        return postPathway(merge(Ask.routesReply(act.snapshot(), {lead: 'Okay, keeping your current route. Recalculated with your preferences:'}), held), {focus}); }
+      return postPathway(merge({paras: ['Okay, keeping your current route.']}, held), {focus}); }
     case 'confirm': // the person confirmed replacing their route: go straight to finding routes
-      if (conv.fromGPS) return confirmJourney(null, focus);
-      if (conv.from) act.setPlace('start', conv.from); if (conv.to) act.setPlace('end', conv.to);
-      conv.from = conv.to = null; conv.awaiting = null;
-      return findRoutes(focus);
+      { const held = conv.held; conv.held = null;
+        if (conv.fromGPS) return confirmJourney(held, focus);
+        if (conv.from) act.setPlace('start', conv.from); if (conv.to) act.setPlace('end', conv.to);
+        conv.from = conv.to = null; conv.awaiting = null;
+        return findRoutes(focus, null, held); }
     case 'pref': return postPathway(await applyPrefs([{key: a.arg}], true), {focus});
     case 'undo': conv.lastBefore = null; return undoTo(a.arg, focus);
+    case 'keepprefs': { const keys = act.keepPrefs(); conv.lastBefore = null;
+      return postPathway({paras: [keys.length ? 'Saved. Pathway will use these preferences for future journeys on this device. You can change them under “Your preferences” in the planner.' : 'There’s nothing new to save: your saved preferences already match.']}, {focus}); }
+    case 'usesaved': { const r = act.useSaved(); conv.lastBefore = null; if (r.replan) await working('Recalculating routes…', () => act.plan());
+      return postPathway(merge({paras: [r.keys.length ? 'Back to your saved preferences. This journey’s changes are dropped.' : 'You’re already using your saved preferences.']}, r.replan ? Ask.routesReply(act.snapshot(), {lead: 'Updated routes:'}) : {}), {focus}); }
     case 'simpleoff': act.setSimple(false); return postPathway({paras: ['Simpler instructions are off.']}, {focus});
     case 'steps': postPathway({paras: ['Showing all steps in the planner.']}, {silent: true}); return act.steps();
     case 'read': { const d = Ask.directionsReply(s, !!s.prefs.simple); act.read([].concat(d.paras, d.list || []).join(' ')); return; }
@@ -319,7 +359,7 @@ async function runAction(a) {
 }
 
 function restart(focus) {
-  $('ask-log').innerHTML = ''; Object.assign(conv, {awaiting: null, from: null, to: null, fromGPS: false, started: false, misses: 0, lastBefore: null, pendingTo: null}); $('ask-restart').hidden = true;
+  $('ask-log').innerHTML = ''; Object.assign(conv, {awaiting: null, from: null, to: null, fromGPS: false, started: false, misses: 0, lastBefore: null, pendingTo: null, held: null, replan: false}); $('ask-restart').hidden = true;
   const s = act.snapshot();
   postPathway({paras: ['New conversation started.' + (s.start || s.end ? ' Your journey in the planner is unchanged.' : '')],
     actions: s.start || s.end ? [{do: 'clearjourney', label: 'Clear the journey too', primary: false}] : []}, {focus});
@@ -339,6 +379,7 @@ function mount(actions) {
   $('ask-jump').addEventListener('click', () => { const li = [...document.querySelectorAll('#ask-log .msg-pathway')].pop(); if (li) { reveal(li); li.focus({preventScroll: true}); } });
   scroller().addEventListener('scroll', () => { if (!$('ask-jump').hidden && atEnd()) $('ask-jump').hidden = true; }, {passive: true});
   keyboardInset();
+  document.addEventListener('pathway:routes', routesChanged);
   // On phones, give the conversation room while typing (the on-screen keyboard takes the lower half of the screen).
   input.addEventListener('focus', () => { if (act.isPhone()) act.setSheet('full'); });
   welcome();

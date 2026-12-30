@@ -22,6 +22,15 @@ async function photonFixture(route) {
 }
 /** Use recorded search on a Playwright browser context (unless LIVE_SEARCH=1). */
 async function useRecordedSearch(ctx) {
+  // Testing a preview build whose storage keys were renamed (e.g. STORE_PREFIX=pathway-phase8- for /phase8-preview/):
+  // reads and writes of 'pathway-v3' / 'pathway-v2' in the page go to the renamed keys, so the suites can seed and read
+  // preferences unchanged. This also redirects the app's own calls, so it can't show that the preview is isolated:
+  // check that separately, without STORE_PREFIX (docs/phone-preview.md).
+  if (process.env.STORE_PREFIX) await ctx.addInitScript(prefix => {
+    const map = k => k === 'pathway-v3' || k === 'pathway-v2' ? prefix + k.slice(8) : k, S = Storage.prototype;
+    const [get, set, del] = [S.getItem, S.setItem, S.removeItem];
+    S.getItem = function (k) { return get.call(this, map(k)); }; S.setItem = function (k, v) { return set.call(this, map(k), v); }; S.removeItem = function (k) { return del.call(this, map(k)); };
+  }, process.env.STORE_PREFIX);
   if (process.env.LIVE_SEARCH) return ctx;
   await ctx.route(/photon\.komoot\.io/, photonFixture); await ctx.route(/nominatim\.openstreetmap\.org/, nominatimFixture);
   return ctx;

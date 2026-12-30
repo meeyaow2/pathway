@@ -42,7 +42,17 @@ Earlier, every miss got the same "Sorry, I didn't understand that". Now the repl
 
 The conversation and the route are kept in every case.
 
+### One decision per reply (30 Dec)
+
+- Each reply asks for at most one decision. With a route already planned, "Orchard MRT to Paragon, I can't walk far" gets: "I'll prefer shorter walking for this journey. You already have a route to Somerset MRT Station. Replace it with a route to Paragon?" The only buttons are **Replace route** and **Keep current route**. New route options appear only after Replace, and Save and Undo come with them.
+- A route reply has the route cards (the decision) and one secondary **Show on the map** button. "Which route is better?" and "What isn't known?" are suggestions under the conversation rather than buttons in every reply.
+- Caveats are said once per reply: the route note is "From map data. Pathway can't verify that any route is step-free." A trade-off is one line: "Trade-off: the wheelchair-profile route has fewer recorded stairs but is 195 m longer."
+- If the planner's routes change after Ask showed options (another exit, a recalculation), those options stop being buttons and say "The routes have changed in the planner since these options." If only the selection changes, "Selected" moves with it.
+- All of this is the same fixed intent matching as before. No language model is involved.
+
 ### What each setting changes
+
+**Saved or for this journey (Phase 8).** A need said in the conversation changes the preferences for the current journey only. The reply says so in one sentence ("I'll prefer shorter walking for this journey.") and offers **Save for future journeys** before Undo, both as secondary buttons. "Always…", "from now on…" or "save this as my preference" saves straight away. The planner shows the same journey-only change with **Use my saved preferences**. The planner and Ask share one set of preferences; see [personalised planning](personalised-planning.md#ask-pathway).
 
 Pathway always works out exactly two routes: a standard walking route and a wheelchair-profile route (Valhalla's wheelchair costing, which avoids stairs *recorded* in OpenStreetMap). Most settings only choose which of the two to suggest. Replies now say this instead of implying a new search.
 
@@ -127,7 +137,7 @@ Emulated iPhone 13, same messages, before (`f0285e4`) and after the refinement.
 |---|---|
 | **First reply** to "I'm at Orchard MRT and want to avoid stairs. I need to get to Paragon but I can't walk too far.": before, "can't walk too far" was missed and a confirm step came first; after, both needs are applied and routes are found. | ![](screenshots/phase6/refinement/first-reply.png) |
 | **Route reply**: before, a paragraph per route; after, a one-line settings summary and route cards, with the first card visible in the half sheet. | ![](screenshots/phase6/refinement/route-reply.png) |
-| **"Which route is better?"**: before, a verdict-like sentence about the selected route; after, the differences with numbers, the trade-off and the reason for "Best match". | ![](screenshots/phase6/refinement/which-is-better.png) |
+| **"Which route is better?"**: before, a verdict-like sentence about the selected route; after, the differences with numbers, the trade-off and the reason for the suggestion (then tagged "Best match", "Suggested" since 30 Dec). | ![](screenshots/phase6/refinement/which-is-better.png) |
 | **"Book me a taxi"**: before, "Sorry, I didn't understand"; after, it names what Pathway can't do and offers what it can, without repeating suggestions. | ![](screenshots/phase6/refinement/unsupported.png) |
 | **"Orchard MRT to Raffles"**: largely unchanged; both versions list the matching places. The fixes for ambiguity (a bare "Raffles", and keeping the destination after choosing an unclear start) are covered by tests, not this screenshot. | ![](screenshots/phase6/refinement/ambiguous-place.png) |
 

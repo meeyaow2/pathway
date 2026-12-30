@@ -110,7 +110,7 @@ Then:
 
 **Observe:**
 - Do they weigh 1,002 m with no recorded stairs against 567 m with 2 stair sections? Which matters more to them, and do the times shown mean anything for their pace?
-- Do they find "Fine-tune preferences"? Do they understand that some preferences are "Not applied yet"?
+- Do they notice "Your journey preferences" above the routes and use "Change"? Do they understand that needs Pathway "can't check yet" never change routes? (Phase 8: A31, A32.)
 - Do they read the trade-off line under the selected route?
 
 **Success:** makes a choice with reasons, and identifies what's missing.

@@ -12,15 +12,8 @@ const token = name => getComputedStyle(document.documentElement).getPropertyValu
 /* ------------------------------------------------------------ preferences */
 // status: 'applied' changes routing/ranking, 'display' changes presentation, 'data' needs datasets Pathway doesn't have yet.
 // Grouped by what each preference actually does, so the status is stated once per group (not under every chip).
-const PREF_GROUPS = [
- {id: 'route', status: 'applied', key: 'Changes routes', title: 'Route suggestions', desc: 'These change which route Pathway suggests.', items: [
-  ['stepfree', 'Wheelchair-profile routing'], ['avoidstairs', 'Avoid stairs'], ['lifts', 'Prefer lifts'], ['shorter', 'Shorter distance'], ['simpler', 'Fewer turns'],
-  ['fewercrossings', 'Fewer road crossings'], ['avoidroads', 'Less walking along roads'], ['shelter', 'More underground or indoor (experimental)']]},
- {id: 'display', status: 'display', key: 'Changes display', title: 'Display and alerts', desc: 'These change how information is shown or announced.', collapsed: true, items: [
-  ['spoken', 'Spoken updates'], ['simple', 'Simpler instructions'], ['large', 'Larger text'], ['contrast', 'High contrast'], ['vibrate', 'Vibration'], ['visual', 'Visual-only alerts']]},
- {id: 'data', status: 'data', key: 'Not applied yet', title: 'Not available yet', desc: 'Pathway has no reliable Singapore data for these, so they can’t change routes yet. You can still mark them so the app reminds you they are unknown.', collapsed: true, items: [
-  ['ramps', 'Ramps'], ['crossings', 'Accessible crossing signals'], ['slopes', 'Gentle slopes and kerbs'], ['weather', 'Covered linkways'], ['rest', 'Rest stops and seating']]},
-];
+const P8 = window.PathwayPrefs; // preference catalogue, migration and explanations (prefs.js)
+// What a need described to Ask Pathway turns on ("I use a wheelchair"). The planner offers functional shortcuts instead.
 const PRESETS = {
  wheelchair: ['stepfree', 'avoidstairs', 'lifts', 'avoidroads'], mobility: ['avoidstairs', 'lifts', 'shorter'], blind: ['spoken', 'simple'],
  lowvision: ['large', 'contrast'], hearing: ['visual', 'vibrate'], elderly: ['avoidstairs', 'lifts', 'shorter', 'large', 'fewercrossings'],
@@ -32,22 +25,23 @@ const SAMPLES = {
 };
 
 const state = {
- prefs: {stepfree: true, lifts: true}, access: {}, saved: [], reports: [], mapStyle: 'onemap', mapStyleChosen: false, showReports: true, audioMode: false,
+ prefs: {...P8.DEFAULTS}, access: {}, saved: [], reports: [], mapStyle: 'onemap', mapStyleChosen: false, showReports: true, audioMode: false,
  start: null, end: null, routes: [], selected: 0, planning: false, status: null, summaries: [], userPicked: false, exclude: [],
+ // Phase 8: state.base is what's saved; state.override holds journey-only changes (from Ask) until saved or dropped;
+ // state.prefs is what's in effect (base plus override). Only state.base is ever stored.
+ base: {...P8.DEFAULTS}, override: {}, prefsChosen: false, inviteDismissed: false, storageOK: true,
 };
+state.storageOK = P8.storageWorks((() => { try { return localStorage; } catch { return null; } })() || {setItem() { throw Error('no storage'); }, removeItem() {}});
 try {
- const v3 = JSON.parse(localStorage.getItem('pathway-v3') || 'null');
+ const read = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
+ const v3 = read('pathway-v3'), {data} = P8.migrate(v3, v3 ? null : read('pathway-v2'));
  // OneMap is the default (fastest in Singapore); an earlier saved style is only kept if the person picked it themselves.
- if (v3) Object.assign(state, {prefs: v3.prefs || state.prefs, access: v3.access || {}, saved: v3.saved || [], mapStyle: v3.mapStyleChosen && v3.mapStyle ? v3.mapStyle : 'onemap', mapStyleChosen: !!v3.mapStyleChosen, showReports: v3.showReports !== false, audioMode: !!v3.audioMode});
- else if (localStorage.getItem('pathway-v2')) {
-  const v2 = JSON.parse(localStorage.getItem('pathway-v2') || '{}'); // migrate earlier version
-  const p = v2.preferences || {}, a = v2.access || {};
-  state.saved = v2.saved || [];
-  state.prefs = {stepfree: p.stepfree ?? true, lifts: p.lifts ?? true, shelter: !!p.shelter, rest: !!p.rest, large: !!(v2.large || a.lowvision), contrast: !!v2.contrast, spoken: !!a.blind, simple: !!a.cognitive};
-  state.access = {blind: !!a.blind, lowvision: !!a.lowvision, mobility: !!a.mobility, hearing: !!a.hearing, cognitive: !!a.cognitive};
- }
+ Object.assign(state, {base: data.prefs, saved: data.saved || [], mapStyle: data.mapStyleChosen && data.mapStyle ? data.mapStyle : 'onemap', mapStyleChosen: !!data.mapStyleChosen,
+  showReports: data.showReports !== false, audioMode: !!data.audioMode, prefsChosen: data.prefsChosen, inviteDismissed: data.inviteDismissed});
 } catch { /* storage unavailable: defaults */ }
-const save = () => { try { localStorage.setItem('pathway-v3', JSON.stringify({prefs: state.prefs, access: state.access, saved: state.saved, mapStyle: state.mapStyle, mapStyleChosen: state.mapStyleChosen, showReports: state.showReports, audioMode: state.audioMode})); } catch {} };
+state.prefs = {...state.base};
+// "Your needs" identities (wheelchair user, blind…) are no longer stored: only the functional preferences they turned on.
+const save = () => { try { localStorage.setItem('pathway-v3', JSON.stringify({prefs: state.base, prefsV: P8.VERSION, prefsChosen: state.prefsChosen, inviteDismissed: state.inviteDismissed, saved: state.saved, mapStyle: state.mapStyle, mapStyleChosen: state.mapStyleChosen, showReports: state.showReports, audioMode: state.audioMode})); } catch {} };
 
 /* ------------------------------------------------------------ feedback */
 let toastTimer;
@@ -262,6 +256,9 @@ function selectStyle(style) {
 
 /* ------------------------------------------------------------ bottom sheet + pages */
 const app = $('app');
+// Mirror the journey stage on <html>, so the skip link to guidance is hidden while there's nothing to skip to.
+new MutationObserver(() => { const h = document.documentElement; h.classList.toggle('pw-route', app.classList.contains('has-route')); h.classList.toggle('pw-audio', app.classList.contains('audio-mode')); })
+ .observe(app, {attributes: true, attributeFilter: ['class']});
 const SHEET_ORDER = ['peek', 'half', 'full'];
 function setSheet(s) {
  app.dataset.sheet = s;
@@ -518,8 +515,12 @@ $('plan').addEventListener('click', planRoutes);
 
 const CONF_ICON = {verified: '✓', community: '', report: '⚑', unknown: '?'}; // community = CSS half-filled circle
 const confBadge = c => '<span class="conf c-' + c + '"><span class="ci" aria-hidden="true">' + CONF_ICON[c] + '</span> ' + Access.CONFIDENCE[c].label + '</span>';
+/** Identifies the current set of routes, so a view built from an earlier set (an Ask reply) can tell it's out of date. */
+const routeSig = () => [state.start && state.start.name + '|' + (state.start.exit || ''), state.end && state.end.name + '|' + (state.end.exit || '')]
+ .concat(state.routes.map(r => r.profile + ':' + Math.round(r.distance_m) + ':' + Math.round(r.duration_s))).join('/');
 function renderRoutes() {
  const box = $('routes');
+ queueMicrotask(() => document.dispatchEvent(new CustomEvent('pathway:routes', {detail: {sig: routeSig(), selected: state.selected}})));
  const rec = state.routes.length > 1 ? recommendIndex(state.routes) : 0;
  const physical = routePrefsOn();
  if (!state.routes.length) {
@@ -539,15 +540,16 @@ function renderRoutes() {
   Object.entries(Access.CONFIDENCE).map(([k, v]) => '<li>' + confBadge(k) + ' ' + esc(v.long) + '</li>').join('') +
   '<li>No overall accessibility score is given: there’s no validated way to combine these.</li>' +
   '<li><strong>Wheelchair-profile vs standard:</strong> the wheelchair profile avoids steps recorded in map data and assumes a slower pace, so its time is longer even on the same path. Neither profile knows kerb heights, slopes, ramps or whether lifts are working.</li></ul></details>';
+ const wc = whyAndCompare(rec);
  box.innerHTML = state.routes.map((r, i) => {
   const sm = state.summaries[i], ready = sm && !sm.loading;
-  const tag = state.routes.length > 1 && i === rec ? '<span class="tag">' + (physical ? 'Best match' : 'Fastest') + '</span>' : '';
+  // "Suggested", never "best": the reason underneath says which preference and which map-data figures led to it.
+  const tag = state.routes.length > 1 && i === rec ? '<span class="tag">Suggested</span>' : '';
   const warn = (r.warnings || []).map(w => '<div class="warn">' + esc(w) + '</div>').join('');
   const chipsHtml = r.illustrative ? '' : !ready ? '<span class="achips"><span class="achip loading">Checking accessibility details…</span></span>' :
    '<span class="achips">' + sm.headline.map(it => { const t = Access.chip(it); return t ? '<span class="achip c-' + it.confidence + (it.flag ? ' flag' : '') + '">' + esc(t) + '</span>' : ''; }).join('') + '</span>';
-  const name = A.routeSummary(r, i) + (r.sameAs ? ' The wheelchair and standard profiles chose the same path.' : '') + (tag ? ' ' + (physical ? 'Best match for your needs.' : 'Fastest.') : '') + ' ' + (ready ? sm.headline.map(Access.chip).filter(Boolean).join(', ') + '.' : '') + ' ' + (r.warnings || []).join(' ') + (r.illustrative ? '' : ' Not verified as accessible.');
-  const other = state.routes.length > 1 ? (i === 0 ? 1 : 0) : -1;
-  const trade = ready && other >= 0 && i === state.selected && state.summaries[other] && !state.summaries[other].loading ? Access.compare(sm, state.summaries[other], r, state.routes[other]) : '';
+  // Once the summary is in, the spoken name uses the same stair and lift figures as the chips.
+  const name = A.routeSummary(ready ? {...r, counts: {...r.counts, stairs: sm.metrics.stairs ?? r.counts.stairs, elevator: sm.metrics.lifts ?? r.counts.elevator}} : r, i) + (r.sameAs ? ' The wheelchair and standard profiles chose the same path.' : '') + (tag ? ' ' + (physical ? 'Suggested for your preferences.' : 'Suggested: faster.') : '') + ' ' + (ready ? sm.headline.map(Access.chip).filter(Boolean).join(', ') + '.' : '') + ' ' + (r.warnings || []).join(' ') + (r.illustrative ? '' : ' Not verified as accessible.');
   const details = ready ? '<details class="access-details" data-i="' + i + '"' + (openDetails.has(String(i)) ? ' open' : '') + '><summary>Accessibility details</summary><ul class="access-list">' +
    sm.items.map(it => '<li>' + confBadge(it.confidence) + '<span><strong>' + esc(it.label) + '.</strong> ' + esc(it.text) + '.</span></li>').join('') +
    '</ul><p class="source small muted">' + esc(sm.source) + '.</p><button type="button" class="btn read-access" data-i="' + i + '"><svg class="icon" aria-hidden="true"><use href="#i-speaker"/></svg>Read details aloud</button></details>' : '';
@@ -555,8 +557,8 @@ function renderRoutes() {
    '<span class="top"><span class="label">' + esc(r.label) + '<span class="selected-mark" aria-hidden="true">✓ Selected</span></span><span class="time">' + (r.illustrative ? '—' : esc(fmtTime(r.duration_s))) + '</span></span>' +
    '<span class="meta"><span>' + esc(r.illustrative ? 'Straight line ' + fmtDist(r.distance_m) : fmtDist(r.distance_m)) + '</span>' + (tag ? tag : '') + '</span>' + chipsHtml +
    (r.illustrative ? '' : '<span class="meta note"><span>' + esc(r.note) + '</span></span>') + warn + '</button>' +
-   (trade ? '<p class="tradeoff small">' + esc(trade) + '</p>' : '') + details + '</div>';
- }).join('') + legend + (first.illustrative ? '<button type="button" class="btn" id="retry-route">Try routing again</button>' : '');
+   (i === rec ? wc.why : '') + details + '</div>';
+ }).join('') + (state.routes.length < 2 ? wc.why : '') + wc.compare + legend + (first.illustrative ? '<button type="button" class="btn" id="retry-route">Try routing again</button>' : '');
  qs('[data-route]', box).forEach(b => b.addEventListener('click', () => {
   state.selected = Number(b.dataset.route); state.userPicked = true; refreshJourneyRoute(); renderRoutes(); drawRoutes(); renderAvoid();
   const r = state.routes[state.selected], sm = state.summaries[state.selected];
@@ -567,6 +569,32 @@ function renderRoutes() {
  renderDetails();
 }
 
+/** Why the suggested route is suggested (only what the route data supports), and how the routes differ. */
+function whyAndCompare(rec) {
+ const routes = state.routes; if (!routes.length || routes[0].illustrative) return {why: '', compare: ''};
+ const metrics = state.summaries.map(sm => sm && !sm.loading ? sm.metrics : null);
+ const ex = P8.explain(routes, metrics, rec, state.prefs), lines = [];
+ if (ex.same) lines.push(routes[0].sameAs ? 'Both route profiles chose the same path, so there’s one route.' : '');
+ else lines.push(P8.reasonText(ex, {journey: Object.keys(state.override).filter(k => state.override[k]), routePrefs: routePrefsOn()}));
+ ex.unmet.forEach(u => lines.push(u.text));
+ const text = lines.filter(Boolean);
+ const why = text.length ? '<p class="route-why small" id="route-why">' + text.map(esc).join(' ') + '</p>' : '';
+ if (routes.length < 2) return {why, compare: ''};
+ const rows = P8.compareRows(routes, metrics, {time: fmtTime, dist: fmtDist});
+ const facts = [['Time', 'duration'], ['Distance', 'distance'], ['Stairs', 'stairs'], ['Lifts', 'lifts'], ['Road crossings', 'crossings'],
+  ['Along roads, no mapped footway', 'roadside'], ['Underground or indoor', 'underpass'], ['Unpaved or compacted', 'surface']];
+ // Only what differs goes in the table; what's the same is one line, so the comparison adds to the cards rather than repeating them.
+ const differ = facts.filter(([, k]) => new Set(rows.map(r => r[k])).size > 1), same = facts.filter(([, k]) => new Set(rows.map(r => r[k])).size === 1);
+ const table = differ.length ? '<div class="compare-scroll" tabindex="0" role="region" aria-label="How the routes differ (table; may scroll sideways)"><table class="compare-table"><caption class="visually-hidden">How the routes differ, from map data</caption><thead><tr><th scope="col"><span class="visually-hidden">Fact</span></th>' +
+  rows.map((r, i) => '<th scope="col">' + esc(r.label) + (i === rec ? ' <span class="tag">Suggested</span>' : '') + '</th>').join('') + '</tr></thead><tbody>' +
+  differ.map(([label, k]) => '<tr><th scope="row">' + esc(label) + '</th>' + rows.map(r => '<td>' + esc(r[k]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>' : '<p class="small">The routes don’t differ on anything map data records.</p>';
+ const sameLine = same.length ? '<p class="small"><strong>Same on both:</strong> ' + same.map(([label, k]) => esc(label.toLowerCase()) + ' (' + esc(rows[0][k].toLowerCase()) + ')').join(', ') + '.</p>' : '';
+ return {why, compare: '<details class="compare" id="compare-routes"' + (compareOpen ? ' open' : '') + '><summary>How the routes differ</summary>' + table + sameLine +
+  '<p class="small muted">From map data, not verified. Not known for any route: ' + esc(rows[0].unknown.toLowerCase()) + '.</p></details>'};
+}
+let compareOpen = false;
+document.addEventListener('toggle', e => { if (e.target.id === 'compare-routes') compareOpen = e.target.open; }, true);
+
 /* Station exits: official LTA exit locations; choose one as the precise start or arrival point. */
 async function detectStation(which) {
  const p = state[which]; if (!p || p.station) return;
@@ -576,7 +604,7 @@ async function detectStation(which) {
  const st = near.find(s => s.name.toLowerCase().startsWith(word)) || (near.length === 1 ? near[0] : null);
  if (st && state[which] === p) { p.station = st.name; renderEntrances(); }
 }
-async function renderEntrances() {
+async function renderEntrances() { // returns a promise: callers that move focus wait for the new markup
  const box = $('entrances'), parts = [];
  let data = null; try { data = await P.loadExits(); } catch { data = null; }
  for (const which of ['start', 'end']) {
@@ -587,18 +615,38 @@ async function renderEntrances() {
   if (other) exits.sort((a, b) => a.d - b.d);
   const btn = e => '<button type="button" class="chip" data-exit-which="' + which + '" data-exit="' + esc(e.exit) + '" aria-pressed="' + (p.exit === e.exit) + '">' + esc(e.exit) +
    (e.d != null ? '<small> · ' + esc(fmtDist(e.d)) + '</small>' : '') + '</button>';
-  parts.push('<div class="exit-group" role="group" aria-labelledby="exits-' + which + '"><p class="exit-title" id="exits-' + which + '">' + (which === 'start' ? 'Leaving from ' : 'Arriving at ') + '<strong>' + esc(st.name) + '</strong>' +
-   (other ? ' <span class="muted">· distance ' + (which === 'start' ? 'to your destination' : 'from your start') + '</span>' : '') + '</p><div class="chips">' +
+  // Collapsed to the current choice; "Change exit" opens the list. The station centre is the default: the nearest
+  // exit is never chosen for you, because exit lifts and step-free access aren't in open data.
+  const open = exitOpen[which], chosen = p.exit || 'Station centre';
+  const mem = exitMemory[which], reset = mem && mem.exit && mem.station !== st.name ? 'Exit choice reset to the station centre because the station changed.' : '';
+  exitMemory[which] = {station: st.name, exit: p.exit || ''};
+  parts.push('<div class="exit-group" role="group" aria-labelledby="exits-' + which + '"><p class="exit-title" id="exits-' + which + '">' + (which === 'start' ? 'Leaving from ' : 'Arriving at ') + '<strong>' + esc(st.name) + '</strong></p>' +
+   '<div class="exit-current"><p>Selected: <strong id="exit-chosen-' + which + '">' + esc(chosen) + '</strong></p><button type="button" class="btn btn-sm" data-exit-toggle="' + which + '" aria-expanded="' + !!open + '" aria-controls="exit-list-' + which + '" aria-describedby="exits-' + which + ' exit-chosen-' + which + '">' + (open ? 'Close' : 'Change exit') + '</button></div>' +
+   (reset ? '<p class="small exit-reset" role="status">' + esc(reset) + '</p>' : '') +
+   '<div class="exit-list" id="exit-list-' + which + '"' + (open ? '' : ' hidden') + '><p class="small muted">' + (other ? 'Nearest first, by straight-line distance ' + (which === 'start' ? 'to your destination' : 'from your start') + ', not walking distance. ' : '') +
+    'Official LTA exit locations (updated ' + esc(data.meta.updated) + '). Lift or step-free access at each exit isn’t in open data: check station signs or ask staff.</p><div class="chips">' +
    '<button type="button" class="chip" data-exit-which="' + which + '" data-exit="" aria-pressed="' + !p.exit + '">Station centre</button>' + exits.slice(0, 6).map(btn).join('') + '</div>' +
-   (exits.length > 6 ? '<details class="more-exits"><summary>All ' + exits.length + ' exits</summary><div class="chips">' + exits.slice(6).map(btn).join('') + '</div></details>' : '') + '</div>');
+   (exits.length > 6 ? '<details class="more-exits"><summary>All ' + exits.length + ' exits</summary><div class="chips">' + exits.slice(6).map(btn).join('') + '</div></details>' : '') + '</div></div>');
  }
  box.classList.toggle('hidden', !parts.length);
  $('rec-exit').classList.toggle('hidden', !parts.length);
  if (!parts.length) { box.innerHTML = ''; drawExits(); return; }
- box.innerHTML = '<h3 class="h3" id="entrances-heading">Station exits</h3><p class="small muted">' + confBadge('verified') + ' Exit locations from LTA (updated ' + esc(data.meta.updated) + '). Which exits have lifts or step-free access isn’t in open data: check station signs or ask staff. Distances are straight-line.</p>' + parts.join('');
- qs('[data-exit-which]', box).forEach(b => b.addEventListener('click', () => chooseExit(b.dataset.exitWhich, b.dataset.exit)));
+ // One short source line; the update date, distances and what isn't known are in each station's exit list.
+ box.innerHTML = '<h3 class="h3" id="entrances-heading">Station exits</h3><p class="small muted exit-source">' + confBadge('verified') + ' Exit locations from LTA. Lift or step-free access at exits isn’t in open data.</p>' + parts.join('');
+ qs('[data-exit-which]', box).forEach(b => b.addEventListener('click', () => { exitOpen[b.dataset.exitWhich] = false; exitReturn = b.dataset.exitWhich; chooseExit(b.dataset.exitWhich, b.dataset.exit); }));
+ qs('[data-exit-toggle]', box).forEach(b => b.addEventListener('click', () => {
+  const w = b.dataset.exitToggle; exitOpen[w] = !exitOpen[w]; renderEntrances().then(() => {
+   const t = box.querySelector('[data-exit-toggle="' + w + '"]'), list = $('exit-list-' + w);
+   if (exitOpen[w]) (list.querySelector('[aria-pressed=true]') || list.querySelector('button')).focus(); else t.focus();
+  });
+ }));
+ qs('.exit-list', box).forEach(l => l.addEventListener('keydown', e => { if (e.key === 'Escape') { const w = l.id.replace('exit-list-', ''); exitOpen[w] = false; renderEntrances().then(() => box.querySelector('[data-exit-toggle="' + w + '"]').focus()); } }));
+ // After choosing an exit, focus goes back to "Change exit" for that station, with the new choice read out.
+ if (exitReturn) { const t = box.querySelector('[data-exit-toggle="' + exitReturn + '"]'); exitReturn = null; if (t) t.focus({preventScroll: true}); }
  drawExits();
 }
+const exitOpen = {start: false, end: false}, exitMemory = {start: null, end: null};
+let exitReturn = null;
 async function chooseExit(which, exitName) {
  const cur = state[which]; if (!cur) return;
  const base = cur.base || cur, data = await P.loadExits();
@@ -645,7 +693,7 @@ function renderCta() {
 function renderDetails() {
  renderCta();
  const r = state.routes[state.selected];
- const simple = !!state.prefs.simple; $('steps').classList.toggle('simple', simple); $('needs').closest('.page').classList.toggle('simple', simple);
+ const simple = !!state.prefs.simple; $('steps').classList.toggle('simple', simple); $('planner').classList.toggle('simple', simple);
  if (!r) { $('details-title').textContent = 'Walking directions'; $('route-detail').textContent = 'Choose a start and destination to see step-by-step directions.'; $('steps').innerHTML = ''; $('steps-summary').textContent = 'Show steps'; return; }
  $('details-title').textContent = r.illustrative ? 'No directions available' : 'Directions: ' + r.label;
  $('route-detail').textContent = r.illustrative ? 'The dashed line only connects the two points. It is not a path you can follow.' :
@@ -743,6 +791,7 @@ function updateSummary() {
 function highlightStep(i) { qs('#steps li').forEach(li => li.classList.toggle('current', Number(li.dataset.step) === i)); }
 function updateJourney() {
  const badge = $('journey-badge'), t = guide.tracker;
+ if (app.classList.contains('guiding') !== guide.active) app.classList.remove('show-planning');
  app.classList.toggle('guiding', guide.active); // live guidance details (progress, controls, GPS) show only while guiding, or always in audio mode
  const set = (label, text, pct = 0, tone = '') => {
   badge.textContent = label; badge.className = 'flag ' + tone; $('journey-message').textContent = text;
@@ -845,10 +894,14 @@ function setPause(on) {
  b.querySelector('use').setAttribute('href', on ? '#i-play' : '#i-pause');
 }
 $('guide-start').addEventListener('click', startGuidance);
-$('rec-exit').addEventListener('click', () => { setSheet('full'); $('entrances').scrollIntoView({block: 'start'}); const f = $('entrances').querySelector('[data-exit-which]'); if (f) f.focus(); });
+$('rec-exit').addEventListener('click', async () => {
+ app.classList.add('show-planning'); setSheet('full');
+ const w = $('exit-list-end') ? 'end' : 'start'; exitOpen[w] = true; await renderEntrances();
+ $('entrances').scrollIntoView({block: 'start'}); const l = $('exit-list-' + w); if (l) (l.querySelector('[aria-pressed=true]') || l.querySelector('button')).focus();
+});
 $('rec-compare').addEventListener('click', () => {
  if (!state.routes.length) return speak('No routes loaded yet. Choose a start and a destination.', true);
- setSheet('half'); $('routes-heading').scrollIntoView({block: 'start'});
+ app.classList.add('show-planning'); compareOpen = true; renderRoutes(); setSheet('half'); $('routes-heading').scrollIntoView({block: 'start'});
  const parts = state.routes.map((r, i) => A.routeSummary(r, i) + (state.summaries[i] && !state.summaries[i].loading ? ' ' + Access.spoken(state.summaries[i]) : ''));
  speak(parts.join(' ') + ' Choose an option in the route list.', true);
 });
@@ -945,10 +998,10 @@ function syncVoiceSettings() {
  if (!('speechSynthesis' in window)) { $('set-target-voice').disabled = true; $('set-target-sr').checked = true; }
 }
 $('set-auto').addEventListener('change', e => { togglePref('spoken', e.target.checked); });
-qs('[name=voice-target]').forEach(r => r.addEventListener('change', () => { state.prefs.voiceTarget = r.value; speaker.stop(); save(); }));
-$('set-rate').addEventListener('change', e => { state.prefs.rate = Number(e.target.value); save(); speak('This is the new speaking speed.', true); });
+qs('[name=voice-target]').forEach(r => r.addEventListener('change', () => { setPref('voiceTarget', r.value); speaker.stop(); }));
+$('set-rate').addEventListener('change', e => { setPref('rate', Number(e.target.value)); speak('This is the new speaking speed.', true); });
 $('set-vibrate').addEventListener('change', e => { togglePref('vibrate', e.target.checked); if (e.target.checked) buzz(60); });
-$('set-wake').addEventListener('change', e => { state.prefs.wake = e.target.checked; save(); if (guide.active) keepAwake(e.target.checked); });
+$('set-wake').addEventListener('change', e => { setPref('wake', e.target.checked); if (guide.active) keepAwake(e.target.checked); });
 
 /* ------------------------------------------------------------ experimental: read a sign (on-device OCR) */
 let visionLib = null, visionRun = 0;
@@ -992,53 +1045,122 @@ $('vision-input').addEventListener('change', async e => {
 addEventListener('pagehide', () => { if (window.PathwayVision) PathwayVision.stop(); });
 
 /* ------------------------------------------------------------ needs & display */
+/* ------------------------------------------------------------ journey preferences (Phase 8)
+ * One summary line above the routes, with an editor that opens in place. Shortcuts only turn preferences on. Saved
+ * in this browser only; journey-only changes from Ask are shown separately until saved or dropped. */
+/** Change one preference. Saved by default; journey: true keeps it for this journey only (Ask Pathway). */
+function setPref(k, v, {journey = false} = {}) {
+ state.prefs[k] = v;
+ if (journey) { if (!!state.base[k] === !!v) delete state.override[k]; else state.override[k] = v; return; }
+ state.base[k] = v; delete state.override[k]; save();
+}
+const prefRow = p => {
+ const unsupported = p.k === 'vibrate' && !navigator.vibrate ? 'This browser can’t vibrate (iPhone browsers don’t support it).' : '';
+ const id = 'pref-' + p.k, desc = unsupported || p.does || '';
+ return '<label class="check pref-check" for="' + id + '"><input type="checkbox" id="' + id + '" data-pref="' + p.k + '"' + (state.prefs[p.k] ? ' checked' : '') +
+  (unsupported ? ' disabled' : '') + (desc ? ' aria-describedby="' + id + '-d"' : '') + '><span><span class="pref-label">' + esc(p.label) + '</span>' +
+  (desc ? '<small id="' + id + '-d">' + esc(desc) + '</small>' : '') + '</span></label>';
+};
 function renderPrefs() {
- const openState = Object.fromEntries(qs('.pref-more').map(d => [d.dataset.group, d.open]));
- const unsupported = {vibrate: !navigator.vibrate && 'This browser can’t vibrate (iPhone browsers don’t support it).'};
- const chip = ([k, label]) => unsupported[k]
-  ? '<button type="button" class="chip" data-pref="' + k + '" aria-disabled="true" aria-pressed="false" aria-describedby="pref-' + k + '-why">' + esc(label) + '</button><span class="visually-hidden" id="pref-' + k + '-why">' + esc(unsupported[k]) + '</span>'
-  : '<button type="button" class="chip" data-pref="' + k + '" aria-pressed="' + !!state.prefs[k] + '">' + esc(label) + '</button>';
- const group = g => '<div class="pref-group" role="group" aria-labelledby="pg-' + g.id + ' pgd-' + g.id + '">' +
-  (g.collapsed ? '' : '<h4 id="pg-' + g.id + '">' + esc(g.title) + ' <span class="status-key ' + g.status + '">' + esc(g.key) + '</span></h4>') +
-  '<p class="group-desc" id="pgd-' + g.id + '">' + esc(g.desc) + '</p><div class="chips">' + g.items.map(chip).join('') + '</div></div>';
- $('pref-groups').innerHTML = PREF_GROUPS.map(g => !g.collapsed ? group(g) :
-  '<details class="pref-more" data-group="' + g.id + '"' + (openState[g.id] ? ' open' : '') + '><summary><span id="pg-' + g.id + '">' + esc(g.title) +
-  ' <span class="status-key ' + g.status + '">' + esc(g.key) + '</span></span></summary>' + group(g) + '</details>').join('');
- qs('[data-pref]').forEach(b => b.addEventListener('click', () => {
-  if (b.getAttribute('aria-disabled') === 'true') return toast(unsupported[b.dataset.pref]);
-  togglePref(b.dataset.pref);
+ // The editor is closed on load: build its controls only when it's opened (or already open), and just apply settings now.
+ if ($('prefs-editor').hidden) { $('pref-groups').innerHTML = ''; applyDisplay(); return; }
+ const cat = cls => P8.CATALOGUE.filter(p => p.cls === cls);
+ const route = P8.EDITOR_ORDER.map(k => P8.BY_KEY[k]).concat(cat('route').filter(p => !P8.EDITOR_ORDER.includes(p.k)));
+ // Collapsed sections remember whether they were open; Display opens by itself when something in it is on.
+ const was = id => { const d = $(id); return d ? d.open : null; };
+ const onIn = list => list.filter(p => state.prefs[p.k]).length;
+ const count = n => n ? ' <span class="pref-count">' + n + ' on</span>' : '';
+ const displayOpen = was('pref-display') ?? onIn(cat('display')) > 0;
+ const section = (id, title, open, inner, n) => '<details class="pref-more" id="' + id + '"' + (open ? ' open' : '') + '><summary><span>' + title + count(n) + '</span></summary>' + inner + '</details>';
+ $('pref-groups').innerHTML =
+  '<fieldset class="pref-set"><legend>Journey preferences</legend><p class="small muted">Pathway calculates up to two routes. These choose which one it suggests; they can’t find a new route.</p>' + route.slice(0, 5).map(prefRow).join('') +
+   section('pref-route-more', 'More journey preferences', was('pref-route-more') ?? onIn(route.slice(5)) > 0, route.slice(5).map(prefRow).join(''), onIn(route.slice(5))) + '</fieldset>' +
+  section('pref-display', 'Display and guidance', displayOpen, '<fieldset class="pref-set"><legend class="visually-hidden">Display and guidance</legend>' + cat('display').map(prefRow).join('') + '</fieldset>', onIn(cat('display'))) +
+  section('pref-nodata', 'Additional needs: data not yet available', !!was('pref-nodata'), '<fieldset class="pref-set"><legend class="visually-hidden">Additional needs: data not yet available</legend>' +
+   '<p class="small muted">There’s no reliable Singapore data for these, so they never change routes. Tick them and Pathway reminds you they’re unknown.</p>' + cat('nodata').map(prefRow).join('') + '</fieldset>', onIn(cat('nodata'))) +
+  section('pref-shortcuts', 'Shortcuts (optional)', !!was('pref-shortcuts'), '<p class="small muted" id="shortcut-help">Each shortcut only turns the preferences listed on. It turns nothing off, and you can untick any of them above.</p><ul class="shortcuts plain">' +
+   P8.SHORTCUTS.map(sc => '<li><button type="button" class="chip" data-shortcut="' + sc.id + '" aria-describedby="sc-' + sc.id + '">' + esc(sc.label) +
+    '</button><span class="small muted" id="sc-' + sc.id + '">Turns on: ' + esc(sc.keys.map(k => P8.BY_KEY[k].label.toLowerCase()).join(', ')) + '</span></li>').join('') + '</ul>');
+ qs('[data-pref]', $('pref-groups')).forEach(b => b.addEventListener('change', () => togglePref(b.dataset.pref, b.checked)));
+ qs('[data-shortcut]', $('pref-groups')).forEach(b => b.addEventListener('click', () => {
+  const sc = P8.SHORTCUTS.find(x => x.id === b.dataset.shortcut), turned = sc.keys.filter(k => !state.prefs[k]);
+  turned.forEach(k => setPref(k, true)); state.prefsChosen = true; save();
+  renderPrefs(); afterPrefChange(turned);
+  // Show what the shortcut changed: open any collapsed section it turned something on in.
+  turned.forEach(k => { const d = $('pref-' + k)?.closest('details'); if (d) d.open = true; });
+  alertSR(turned.length ? 'Turned on: ' + turned.map(k => P8.BY_KEY[k].label).join(', ') + '.' : 'Those preferences were already on.');
  }));
  applyDisplay();
 }
-function togglePref(k, value) {
- state.prefs[k] = value ?? !state.prefs[k]; save();
- qs('[data-pref="' + k + '"]').forEach(b => b.setAttribute('aria-pressed', String(!!state.prefs[k])));
- applyDisplay();
- if (state.routes.length > 1 && ['stepfree', 'avoidstairs', 'shorter', 'simpler', 'fewercrossings', 'avoidroads', 'shelter'].includes(k)) { state.selected = recommendIndex(state.routes); refreshJourneyRoute(); renderRoutes(); drawRoutes(false); }
- else if (k === 'simple') { renderDetails(); refreshJourneyRoute(); }
+/** Re-rank routes and refresh what depends on the changed preferences. */
+function afterPrefChange(keys) {
+ if (state.routes.length > 1 && keys.some(k => P8.ROUTE_KEYS.includes(k) && k !== 'lifts')) { state.selected = recommendIndex(state.routes); state.userPicked = false; refreshJourneyRoute(); renderRoutes(); drawRoutes(false); }
+ else if (state.routes.length) renderRoutes();
+ if (keys.includes('simple')) { renderDetails(); refreshJourneyRoute(); }
  syncVoiceSettings();
- if (k === 'lifts' && state.routes.length && !state.routes[0].illustrative) planRoutes();
+ if (keys.includes('lifts') && state.routes.length && !state.routes[0].illustrative) planRoutes();
+}
+function togglePref(k, value) {
+ setPref(k, value ?? !state.prefs[k]); state.prefsChosen = true; save();
+ qs('[data-pref="' + k + '"]').forEach(b => { b.checked = !!state.prefs[k]; });
+ applyDisplay(); afterPrefChange([k]);
 }
 function applyDisplay() {
  document.documentElement.classList.toggle('pw-large', !!state.prefs.large);
  document.documentElement.classList.toggle('pw-contrast', !!state.prefs.contrast);
  restyleMap();
- qs('[data-access]').forEach(b => b.setAttribute('aria-pressed', String(!!state.access[b.dataset.access])));
- const missing = PREF_GROUPS.find(g => g.id === 'data').items.filter(([k]) => state.prefs[k]).map(([, l]) => l.toLowerCase());
- $('accessibility-note').textContent = (missing.length ? 'Not applied yet, because reliable Singapore data isn’t connected: ' + missing.join(', ') + '. ' : '') +
-  'Preferences never make a route verified-safe.' + (state.prefs.vibrate && !navigator.vibrate ? ' Vibration isn’t supported in this browser.' : '');
- const routeOn = PREF_GROUPS[0].items.filter(([k]) => state.prefs[k]).length, otherOn = PREF_GROUPS.slice(1).flatMap(g => g.items).filter(([k]) => state.prefs[k]).length;
- $('prefs-count').textContent = '· ' + (routeOn + otherOn ? plural(routeOn, 'route setting', 'route settings') + ' on' + (otherOn ? ', ' + otherOn + ' other' : '') : 'none on');
+ const nodata = P8.active(state.prefs).nodata.map(p => p.label.toLowerCase());
+ $('accessibility-note').textContent = (nodata.length ? 'Not applied, because reliable Singapore data isn’t connected: ' + nodata.join(', ') + '. ' : '') +
+  'Preferences choose between the routes Pathway calculates. They never make a route verified.' + (state.prefs.vibrate && !navigator.vibrate ? ' Vibration isn’t supported in this browser.' : '');
+ renderPrefSummary();
  if (map) setTimeout(() => map.resize(), 50);
 }
-qs('[data-access]').forEach(b => b.addEventListener('click', () => {
- const k = b.dataset.access; state.access[k] = !state.access[k];
- if (state.access[k]) PRESETS[k].forEach(p => { state.prefs[p] = true; });
- if (k === 'blind' && state.access[k] && !state.audioMode) setAudioMode(true, {announce: false});
- save(); renderPrefs();
- if (state.routes.length > 1) { state.selected = recommendIndex(state.routes); refreshJourneyRoute(); renderRoutes(); drawRoutes(false); }
- alertSR(b.textContent + (state.access[k] ? ' selected. Related preferences turned on.' : ' deselected.'));
-}));
+function renderPrefSummary() {
+ const sp = P8.summaryParts(state.base), nodata = P8.active(state.base).nodata;
+ // Long selections are shortened on screen ("+3 more"); screen readers get the whole list instead.
+ $('prefs-line').innerHTML = !sp.all.length ? 'None chosen. Pathway suggests the fastest route.' : !sp.more ? esc(sp.all.join(' · ')) :
+  '<span aria-hidden="true">' + esc(sp.shown.join(' · ')) + ' <span class="pref-more-n">+' + sp.more + ' more</span></span><span class="visually-hidden">' + esc(sp.all.join(', ')) + '</span>';
+ $('prefs-invite').hidden = state.prefsChosen || state.inviteDismissed || !$('prefs-editor').hidden;
+ const ov = P8.overrideLine(state.override);
+ $('prefs-override').hidden = !ov;
+ $('prefs-override-text').textContent = ov ? 'For this journey only: ' + ov + '.' : '';
+ const notes = [];
+ if (nodata.length) notes.push('Noted but not checked (no data): ' + nodata.map(p => p.label.toLowerCase()).join(', ') + '.');
+ if (!state.storageOK) notes.push('This browser isn’t letting Pathway save preferences, so they’ll apply until you close or reload the page.');
+ $('prefs-note').hidden = !notes.length; $('prefs-note').textContent = notes.join(' ');
+}
+function openPrefEditor(open, {focus = true} = {}) {
+ $('prefs-editor').hidden = !open; $('prefs-change').setAttribute('aria-expanded', String(open));
+ if (open) renderPrefs();
+ $('prefs-change').textContent = open ? 'Close' : 'Change';
+ $('prefs-confirm').hidden = true; $('prefs-actions').hidden = false;
+ renderPrefSummary();
+ if (open && focus) { const f = $('pref-groups').querySelector('input:not(:disabled), button'); (f || $('prefs-done')).focus(); }
+ else if (!open && focus) $('prefs-change').focus();
+}
+$('prefs-change').addEventListener('click', () => openPrefEditor($('prefs-editor').hidden));
+$('prefs-done').addEventListener('click', () => openPrefEditor(false));
+$('prefs-editor').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); openPrefEditor(false); } });
+$('prefs-invite-yes').addEventListener('click', () => openPrefEditor(true));
+$('prefs-invite-no').addEventListener('click', () => { state.inviteDismissed = true; save(); renderPrefSummary(); $('prefs-change').focus(); });
+$('prefs-reset').addEventListener('click', () => { $('prefs-actions').hidden = true; $('prefs-confirm').hidden = false; $('prefs-confirm').focus(); });
+$('prefs-reset-no').addEventListener('click', () => { $('prefs-confirm').hidden = true; $('prefs-actions').hidden = false; $('prefs-reset').focus(); });
+$('prefs-reset-yes').addEventListener('click', () => {
+ const before = {...state.prefs}, keep = Object.fromEntries(Object.entries(state.base).filter(([k]) => !P8.BY_KEY[k])); // voice settings stay
+ state.base = {...keep, ...P8.DEFAULTS}; state.override = {}; state.prefs = {...state.base}; save();
+ renderPrefs(); afterPrefChange(Object.keys({...before, ...state.prefs}).filter(k => !!before[k] !== !!state.prefs[k]));
+ $('prefs-confirm').hidden = true; $('prefs-actions').hidden = false; $('prefs-reset').focus();
+ alertSR('Preferences reset to Pathway’s starting settings: wheelchair-profile routes and mapped lifts.');
+});
+$('prefs-keep').addEventListener('click', () => {
+ Object.assign(state.base, state.override); state.override = {}; state.prefsChosen = true; save(); renderPrefs();
+ alertSR('Saved for future journeys on this device.'); $('prefs-change').focus();
+});
+$('prefs-revert').addEventListener('click', () => { useSavedPrefs(); alertSR('Using your saved preferences.'); $('prefs-change').focus(); });
+function useSavedPrefs() {
+ const changed = Object.keys(state.override); state.override = {}; state.prefs = {...state.base};
+ renderPrefs(); afterPrefChange(changed);
+}
 
 /* ------------------------------------------------------------ saved journeys */
 $('save').addEventListener('click', () => {
@@ -1151,7 +1273,7 @@ addEventListener('online', () => { connectivity(); toast('Back online.'); }); ad
  * The conversation (ask.js + ask-ui.js) is loaded only when the Ask tab is first opened. It can't change anything
  * directly: it calls these actions, which are the same functions the planner's own buttons use. A future AI
  * integration would call the same small set (see docs/ask-pathway.md); route facts always come from here. */
-const PREF_LABELS = Object.fromEntries(PREF_GROUPS.flatMap(g => g.items));
+const PREF_LABELS = Object.fromEntries(P8.CATALOGUE.map(p => [p.k, p.label]));
 function waitForSummaries(ms = 9000) {
  return new Promise(res => { const t = setTimeout(done, ms); function done() { clearTimeout(t); document.removeEventListener('pathway:summaries', done); res(); } document.addEventListener('pathway:summaries', done); });
 }
@@ -1163,7 +1285,7 @@ const askActions = {
   routes: state.routes.map(r => ({label: r.label, profile: r.profile, distance_m: r.distance_m, duration_s: r.duration_s, illustrative: !!r.illustrative, sameAs: r.sameAs || null,
    counts: {...r.counts}, steps: r.steps.map(s => ({instruction: s.instruction, short: s.short, kind: s.kind, distance_m: s.distance_m, shape_index: s.shape_index}))})),
   summaries: state.summaries, selected: state.selected, recommended: state.routes.length > 1 ? recommendIndex(state.routes) : 0,
-  tagLabel: routePrefsOn() ? 'Best match' : 'Fastest', prefs: {...state.prefs}, access: {...state.access}, prefLabels: PREF_LABELS,
+  tagLabel: 'Suggested', sig: routeSig(), prefs: {...state.prefs}, saved: {...state.base}, override: {...state.override}, access: {...state.access}, prefLabels: PREF_LABELS,
   planning: state.planning, exclude: state.exclude.length, guiding: guide.active,
   // Phase 7: the same Journey Preview and arrival details the planner shows, and the GPS guidance state (never guessed).
   preview: currentPreview(), arrival: state.routes.length ? arrivalInfo() : null, startNote: Arrival ? Arrival.startNote(state.routes[state.selected], state.start) : '',
@@ -1177,12 +1299,13 @@ const askActions = {
  select(i) { if (!state.routes[i]) return; state.selected = i; state.userPicked = true; refreshJourneyRoute(); renderRoutes(); drawRoutes(); renderAvoid(); },
  async avoid(stepIndex) { const ok = await avoidStep(stepIndex, {quiet: true}); if (ok && state.routes.length && !state.routes[0].illustrative) await waitForSummaries(); return ok; },
  async clearAvoid() { state.exclude = []; await askActions.plan(); },
- /** Apply what someone said about their needs: a "Your needs" preset (wheelchair, mobility), a need with its own
-  *  settings, or one setting turned on or off. "I don't use a wheelchair" only turns wheelchair routing off.
+ /** Apply what someone said about their needs: a need (wheelchair, mobility) with the preferences it implies, or one
+  *  preference turned on or off. "I don't use a wheelchair" only turns wheelchair routing off. Changes are for this
+  *  journey only unless saved (permanent: true, from "always…", or the reply's "Save for future journeys").
   *  Returns what changed, so the reply can say exactly that, and whether routes must be recalculated. */
- apply(changes) {
-  const before = {prefs: {...state.prefs}, access: {...state.access}}, on = [], off = [], needs = [];
-  const turn = (k, v) => { if (!PREF_LABELS[k] || !!state.prefs[k] === v) return; state.prefs[k] = v; (v ? on : off).push(k); };
+ apply(changes, {permanent = false} = {}) {
+  const before = {prefs: {...state.prefs}, base: {...state.base}, override: {...state.override}, access: {...state.access}}, on = [], off = [], needs = [];
+  const turn = (k, v) => { if (!PREF_LABELS[k] || !!state.prefs[k] === v) return; setPref(k, v, {journey: !permanent}); (v ? on : off).push(k); };
   for (const c of changes) {
    if (c.need) {
     needs.push({need: c.need, on: c.on !== false});
@@ -1191,16 +1314,23 @@ const askActions = {
     else (c.keys || []).forEach(k => turn(k, true));
    } else if (c.key) turn(c.key, c.on !== false);
   }
-  save(); renderPrefs(); reselect(); syncVoiceSettings();
+  if (permanent && (on.length || off.length)) { state.prefsChosen = true; save(); }
+  renderPrefs(); reselect(); syncVoiceSettings();
   const routed = state.routes.length && !state.routes[0].illustrative;
-  return {on: [...new Set(on)], off: [...new Set(off)], needs, before, replan: !!(routed && (on.includes('lifts') || off.includes('lifts')))};
+  return {on: [...new Set(on)], off: [...new Set(off)], needs, before, permanent, journeyOnly: !permanent && Object.keys(state.override).length > 0,
+   replan: !!(routed && (on.includes('lifts') || off.includes('lifts')))};
  },
  restore(before) {
   const replan = !!before.prefs.lifts !== !!state.prefs.lifts;
-  state.prefs = {...before.prefs}; state.access = {...before.access}; save(); renderPrefs(); reselect(); syncVoiceSettings(); renderDetails();
+  state.prefs = {...before.prefs}; state.base = {...(before.base || before.prefs)}; state.override = {...(before.override || {})}; state.access = {...before.access};
+  save(); renderPrefs(); reselect(); syncVoiceSettings(); renderDetails();
   return {replan: replan && state.routes.length && !state.routes[0].illustrative};
  },
- setSimple(on) { togglePref('simple', on); },
+ /** Keep this journey's changes for future journeys (the reply's "Save for future journeys"). */
+ keepPrefs() { const keys = Object.keys(state.override); Object.assign(state.base, state.override); state.override = {}; if (keys.length) { state.prefsChosen = true; save(); } renderPrefs(); return keys; },
+ /** Drop this journey's changes and go back to the saved preferences. */
+ useSaved() { const replan = 'lifts' in state.override; const keys = Object.keys(state.override); useSavedPrefs(); return {keys, replan: replan && state.routes.length && !state.routes[0].illustrative}; },
+ setSimple(on) { setPref('simple', on, {journey: true}); renderPrefs(); renderDetails(); refreshJourneyRoute(); },
  audioMode() { if (!state.audioMode) setAudioMode(true); },
  overview() { changePage('planner', false); setSheet(state.routes.length ? 'half' : 'peek'); const h = $('routes-heading'); h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); h.scrollIntoView({block: 'start'}); },
  steps() { changePage('planner', false); setSheet('full'); $('steps-more').open = true; const h = $('details-title'); h.setAttribute('tabindex', '-1'); h.focus({preventScroll: true}); h.scrollIntoView({block: 'start'}); },

@@ -23,6 +23,12 @@ function spokenDistance(m) {
   if (r >= 1000) { const km = (r / 1000).toFixed(r % 1000 ? 1 : 0); return km + (km === '1' ? ' kilometre' : ' kilometres'); }
   return r + ' metres';
 }
+/** A route's total length, spoken with exactly the figure shown on screen (728 m → "728 metres", 1.3 km → "1.3 kilometres").
+ *  spokenDistance rounds further for live guidance, where GPS is approximate anyway. */
+function spokenRouteDistance(m) {
+  const n = Number(m); if (!Number.isFinite(n)) return 'unknown distance';
+  return n >= 1000 ? (n / 1000).toFixed(1) + ' kilometres' : Math.round(n) + (Math.round(n) === 1 ? ' metre' : ' metres');
+}
 function spokenDuration(s) {
   const min = Math.max(1, Math.round((Number(s) || 0) / 60));
   if (min < 60) return min + (min === 1 ? ' minute' : ' minutes');
@@ -46,7 +52,7 @@ function stepText(step, simple) {
 }
 function routeSummary(r, i) {
   if (r.illustrative) return 'No walking route available. Only a straight-line illustration is shown.';
-  const parts = [(i != null ? 'Option ' + (i + 1) + ': ' : '') + r.label, 'about ' + spokenDuration(r.duration_s), spokenDistance(r.distance_m)];
+  const parts = [(i != null ? 'Option ' + (i + 1) + ': ' : '') + r.label, 'about ' + spokenDuration(r.duration_s), spokenRouteDistance(r.distance_m)];
   if (r.counts) parts.push(count(r.counts.stairs, 'stair section', 'stair sections') + ' and ' + count(r.counts.elevator, 'lift', 'lifts') + ' recorded in map data');
   return parts.join(', ') + '.';
 }
@@ -54,7 +60,7 @@ function compareSummary(routes, selected, recommended) {
   if (!routes.length) return 'No routes found.';
   const intro = routes.length === 1 ? (routes[0].sameAs ? 'One route found: the wheelchair and standard profiles chose the same path.' : 'One route found.') : routes.length + ' routes found.';
   const list = routes.map((r, i) => routeSummary(r, i)).join(' ');
-  const pick = routes.length > 1 ? ' Option ' + (selected + 1) + ' is selected' + (selected === recommended ? ' as the best match for your needs.' : '.') : '';
+  const pick = routes.length > 1 ? ' Option ' + (selected + 1) + ' is selected' + (selected === recommended ? ' as the suggested route for your preferences.' : '.') : '';
   return intro + ' ' + list + pick + ' Accessibility is not verified.';
 }
 
@@ -242,7 +248,7 @@ class Speaker {
   stop() { this.queue = []; this.speaking = false; if (this.synth) this.synth.cancel(); }
 }
 
-const api = {Speaker, GuidanceTracker, ARRIVE, stepText, routeSummary, compareSummary, spokenDistance, spokenDuration, roundMetres, metres, cumulative, project, CAUTION};
+const api = {Speaker, GuidanceTracker, ARRIVE, stepText, routeSummary, compareSummary, spokenDistance, spokenRouteDistance, spokenDuration, roundMetres, metres, cumulative, project, CAUTION};
 root.PathwayAudio = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

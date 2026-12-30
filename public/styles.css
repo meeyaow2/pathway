@@ -420,8 +420,8 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 .conf.c-community{border-color:var(--color-brand);color:var(--color-text-brand)}
 .conf.c-report{border-color:var(--map-report);color:var(--warn-ink,var(--color-warning-text))}
 .conf.c-unknown{border-style:dashed}
-.access-details,.conf-legend,.recovery,.more-exits,.steps-more,.prefs-more{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0 10px;background:var(--color-surface)}
-.access-details > summary,.conf-legend > summary,.recovery > summary,.more-exits > summary,.steps-more > summary,.prefs-more > summary{min-height:40px;display:flex;align-items:center;font-weight:var(--weight-semibold);font-size:.8125rem;color:var(--color-text-brand);cursor:pointer}
+.access-details,.conf-legend,.recovery,.more-exits,.steps-more{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0 10px;background:var(--color-surface)}
+.access-details > summary,.conf-legend > summary,.recovery > summary,.more-exits > summary,.steps-more > summary{min-height:40px;display:flex;align-items:center;font-weight:var(--weight-semibold);font-size:.8125rem;color:var(--color-text-brand);cursor:pointer}
 .recovery > summary{min-height:var(--tap);font-size:.875rem}
 .access-list{list-style:none;margin:0 0 6px;padding:0;display:grid;gap:6px}
 .access-list li{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start;font-size:.8125rem;line-height:1.4}
@@ -447,11 +447,9 @@ html.pw-contrast .chip[aria-pressed=true] small{color:var(--white)}
 .app:not(.audio-mode):not(.guiding) .journey .live-only{display:none}
 /* Nothing to recover from or read step by step until there is a route. */
 .app:not(.audio-mode):not(.has-route) .details,.app:not(.audio-mode):not(.has-route) #recovery{display:none}
-.steps-more > summary,.prefs-more > summary{min-height:var(--tap);font-size:.875rem}
-.steps-more[open],.prefs-more[open]{padding-bottom:10px}
+.steps-more > summary{min-height:var(--tap);font-size:.875rem}
+.steps-more[open]{padding-bottom:10px}
 .steps-more .steps{margin-top:0}
-.prefs-more > summary .muted{font-weight:var(--weight-regular,400);margin-left:4px}
-.prefs-more .pref-group:first-child h4{margin-top:4px}
 .next-step{display:grid;gap:8px;justify-items:start}
 .next-step p{margin:0}
 .next-step strong,.notice strong{color:var(--color-text)}
@@ -559,3 +557,68 @@ html.pw-contrast .msg-user{outline:2px solid transparent} /* Windows high contra
 .arrival-now{border-left:3px solid var(--color-brand);padding:2px 0 2px 10px;margin:6px 0}
 .arrival-now p{margin:0 0 6px;font-size:.875rem;line-height:1.4}
 @media (max-width:360px){.arrival-dl div{grid-template-columns:1fr;gap:0}}
+
+/* ============================== 9. Phase 8: journey preferences, exits, comparison and stages ============================== */
+.page > section.prefs-summary{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:8px 10px;background:var(--color-surface-sunken)}
+.prefs-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.prefs-text{min-width:0}
+.prefs-title{margin:0;font-size:.8125rem;font-weight:var(--weight-semibold);color:var(--color-text-muted)}
+#prefs-line{margin:0;font-weight:var(--weight-semibold);font-size:.875rem;color:var(--color-text)}
+.btn.btn-sm{min-height:var(--tap);padding:0 12px;font-size:.875rem;flex:none}
+.prefs-invite,.prefs-override{margin-top:8px}
+.prefs-invite p,.prefs-override p{margin:0 0 6px;font-size:.875rem}
+.prefs-override p{font-weight:var(--weight-semibold)}
+#prefs-note{margin:6px 0 0}
+.prefs-summary .btn-row{display:flex;flex-wrap:wrap;gap:8px}
+.prefs-editor{margin-top:10px;border-top:1px solid var(--color-border);padding-top:10px}
+.prefs-editor > p:first-child{margin:0 0 10px}
+.pref-set{border:0;margin:0 0 12px;padding:0;min-width:0}
+.pref-set legend{font-weight:var(--weight-bold);font-size:.9375rem;padding:0;margin-bottom:2px;color:var(--color-text)}
+.pref-set > p{margin:0 0 4px}
+.pref-check{align-items:flex-start;flex-wrap:nowrap;padding:6px 0;gap:10px}
+.pref-check input{width:24px;height:24px;margin:0}
+.pref-check small{display:block;line-height:1.35;margin-top:1px}
+.pref-label{font-weight:var(--weight-semibold)}
+.shortcuts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.shortcuts .chip{white-space:normal;text-align:left}
+.prefs-editor .pref-more{margin-bottom:12px}
+.prefs-editor .pref-more .pref-set{margin:4px 0 8px}
+.prefs-confirm{margin-top:8px;padding:10px;border:1px solid var(--color-border-strong);border-radius:var(--radius-md);background:var(--color-surface)}
+.prefs-confirm p{margin:0 0 8px}
+.prefs-confirm:focus{outline:var(--focus-width) solid var(--color-focus);outline-offset:2px}
+.exit-current{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px}
+.exit-current p{margin:0;font-size:.875rem}
+.exit-list{margin-top:6px}
+.exit-list > p{margin:0 0 6px}
+.exit-reset{margin:4px 0 0;font-weight:var(--weight-semibold)}
+.route-why{margin:0;font-size:.8125rem}
+.compare{border:1px solid var(--color-border);border-radius:var(--radius-md);padding:0 10px;background:var(--color-surface)}
+.compare > summary{min-height:var(--tap);display:flex;align-items:center;font-weight:var(--weight-semibold);color:var(--color-text-brand);cursor:pointer;font-size:.875rem}
+.compare[open]{padding-bottom:10px}
+.compare-scroll{overflow-x:auto}
+.compare-table{width:100%;border-collapse:collapse;font-size:.8125rem}
+.compare-table th,.compare-table td{text-align:left;padding:6px;border-bottom:1px solid var(--color-border);vertical-align:top}
+.compare-table thead th{font-weight:var(--weight-bold)}
+.compare-table tbody th{font-weight:var(--weight-semibold);color:var(--color-text-muted)}
+.compare-table .tag{font-size:.6875rem}
+.compare p{margin:6px 0 0}
+html.pw-contrast .page > section.prefs-summary{border:2px solid var(--color-border)}
+/* Stages (visual planner only; Audio mode always shows everything): nothing about guidance before there's a route,
+   and while guiding, guidance first with the planning tools tucked away until "Something changed?" asks for them. */
+.app:not(.audio-mode):not(.has-route) #journey-preview{display:none}
+html:not(.pw-route):not(.pw-audio) .skip-link[href="#journey-preview"]{display:none}
+.app.guiding:not(.audio-mode):not(.show-planning) :is(#prefs-summary,#routes-row,#routes,#journey-overview,#entrances){display:none}
+/* Phase 8 refinement: compact preference sections, "+N more" summary, reason under the suggested card */
+.pref-count{margin-left:6px;font-weight:var(--weight-regular);color:var(--color-text-muted);font-size:.8125rem}
+.pref-more-n{font-weight:var(--weight-regular);color:var(--color-text-muted);white-space:nowrap}
+.prefs-editor .shortcuts{display:flex;flex-direction:column;gap:8px;margin:6px 0 4px;padding:0;list-style:none}
+.prefs-editor .shortcuts li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.prefs-editor .shortcuts .small{line-height:1.35}
+.route-item > .route-why{margin:6px 2px 0;color:var(--color-text-muted);line-height:1.4}
+.routes > .route-why{margin:0 2px 8px;color:var(--color-text-muted)}
+.compare .compare-table + p,.compare > p{margin:6px 0 0}
+.msg-stale{margin-top:6px}
+/* Grid columns never grow past the panel: long chips (e.g. "1 lift (status unknown)" with larger text at 320 px)
+   and details wrap inside the card instead of widening it. */
+.routes,.route-item{grid-template-columns:minmax(0,1fr)}
+.achip{max-width:100%}

@@ -84,12 +84,11 @@ Pathway is designed to be compact without being cramped. **Visible size and touc
   - *Collapsed:* journey summary only. Before any places are chosen, a one-line hint; with a route, **Start guidance** and the selected route.
   - *Half or full:* route comparison, guidance controls, directions, preferences.
   - Toggle with the handle button (`aria-expanded`) or drag it.
-- **Preferences** are grouped by what they do, and the status is stated **once per group**, not under every chip:
-  - *Route suggestions* (Changes routes) are always visible.
-  - *Display and alerts* (Changes display) are in a collapsed section.
-  - *Not available yet* (Not applied yet) are in a collapsed section with a dashed status key.
-  - Each group is a `role=group` labelled by its title and description, so screen readers hear the status when entering it.
-  - Unsupported options (e.g. vibration on iPhone) use the dashed **disabled** chip state (`aria-disabled`) with a reason.
+- **Preferences** are grouped by what they do, and what a group does is stated **once per group**:
+  - *Journey preferences* are open, with the five most asked-for first. The others are in *More journey preferences*.
+  - *Display and guidance*, *Additional needs: data not yet available* and *Shortcuts (optional)* are collapsed `<details>`. A collapsed section shows how many are on, and opens by itself when something in it is on or a shortcut changes it.
+  - Each group is a fieldset with a legend.
+  - Unsupported options (e.g. vibration on iPhone) are disabled checkboxes with the reason as their description.
 - **Map controls:** on phones, a row just above the sheet, clear of the search card and map attribution. On wider screens, a column at the bottom right. Overlap is checked automatically at 320–1440px.
 
 ## Components
@@ -101,8 +100,13 @@ Pathway is designed to be compact without being cramped. **Visible size and touc
 | **Icon button / map button** `.icon-btn` `.fab` | 48px (phone) or 52px. Pressed (*Follow*) = purple fill | Always has an `aria-label`; the focus ring has a white halo so it shows over the map |
 | **Search field** `.field-row` | Label (dot + "From"/"To"), input, action. Focus = purple border + glow | `role="combobox"`, `aria-activedescendant`, results in a listbox |
 | **Suggestion** `[role=option]` | Active = soft purple + 4px purple left bar | Arrow keys, Enter, Escape |
-| **Route card** `.route-card` | A line swatch matching the map, title, duration, distance, stairs/lift/crossing counts, explanation, "★ Best match" tag. Selected = 2px purple border, soft-purple fill, "✓ Selected" | `aria-pressed`; selection is announced |
-| **Preference chip** `.chip` | Single-line label inside a status group. Selected = purple fill + ✓; disabled = dashed outline on a sunken background | `aria-pressed`; the group label carries the status |
+| **Route card** `.route-card` | A line swatch matching the map, title, duration, distance, stairs/lift/crossing counts, "★ Suggested" tag on the suggested card. Selected = 2px purple border, soft-purple fill, "✓ Selected". Long chips wrap inside the card | `aria-pressed`; selection is announced. The spoken name uses the same distance and stair/lift counts as the visible card |
+| **Chip** `.chip` | Single-line label; used for shortcuts and station exits. Selected (exits) = purple fill + ✓ | `aria-pressed` where it's a choice; shortcuts are plain buttons described by their visible "Turns on: …" line |
+| **Preference summary** `.prefs-summary` | Sunken box at the top of the planner: muted "Your preferences" heading, one bold line of what's on (up to three, then a muted "+N more"), and **Change**. Optional invitation, journey-only line ("For this journey only: …") and storage note appear under it only when relevant | h3 heading; Change has `aria-expanded` and opens the editor in place, focus moving into it. With "+N more", screen readers get the full list instead |
+| **Preference editor** `.prefs-editor` | Journey preferences (open) with native 24px checkboxes, each with what it does in muted text; collapsed sections `.pref-more` for more journey preferences, display and guidance, additional needs (no data yet) and shortcuts; Done and Reset (Reset asks first) | Escape or Done closes it and returns focus to Change; the reset question receives focus |
+| **Route reason** `.route-why` | One muted small line under the suggested card (secondary to time, distance and chips): the preference that decided it, the map-data difference and the time cost | Plain text; never claims a route is verified or best |
+| **Route comparison** `.compare` | Collapsed "How the routes differ"; a table of only the facts that differ (routes as columns), then "Same on both: …" and what isn't known. Scrolls inside its own box if needed | `<th scope>` for both axes; "Not known" written out, never blank |
+| **Exit picker** `.exit-current` | One source line for the panel ("Exit locations from LTA. Lift or step-free access at exits isn't in open data."), then per station "Selected: Station centre" with **Change exit**. The list opens below with straight-line distances, the LTA update date and what isn't known | `aria-expanded`; focus goes to the current choice on opening and back to Change exit after choosing or Escape |
 | **Status flag** `.flag` | Amber + "!" = caution/unverified; purple + ✓ = ok; red + "!" = alert | Text always present |
 | **Callout** `.callout` | Amber panel for safety and verification messages | — |
 | **Bottom sheet** `.sheet` | Grip handle and three heights: peek (190px, or 236px with a route), half, full. Becomes a floating card from 600px and a side panel from 900px | The handle is a button with `aria-expanded`; drag or tap |

@@ -50,7 +50,7 @@ function fixTypos(low) {
 }
 
 // What Pathway's route settings actually do. Pathway always works out two routes (standard and wheelchair profile).
-// Only "Prefer lifts" changes how they are calculated; the others choose which of the two to suggest.
+// Only "Use mapped lifts" (prefs key lifts) changes how they are calculated; the others choose which of the two to suggest.
 const EFFECTS = {
   stepfree: {effect: 'choose', text: 'suggests the wheelchair-profile route, which avoids stairs recorded in map data'},
   avoidstairs: {effect: 'choose', text: 'suggests the option with the fewest stairs recorded in map data'},
@@ -128,8 +128,8 @@ const TERMS = [
     text: 'The usual pedestrian route. It can include stairs.'},
   {id: 'same', re: /same path/, title: 'Same path',
     text: 'Both route profiles chose the same path, so Pathway shows one option. The wheelchair profile only assumes a slower pace.'},
-  {id: 'best', re: /best match|\bfastest\b|recommended|suggested/, title: 'Best match',
-    text: 'The option that best fits the route settings you turned on, such as avoiding stairs. With no route settings on, Pathway marks the fastest option instead. It ranks map data; it isn’t a safety rating.'},
+  {id: 'best', re: /best match|\bfastest\b|recommended|suggested/, title: 'Suggested',
+    text: 'The option that does better in map data on the journey preferences you chose, such as fewer recorded stairs. The line under it says which preference and by how much. With no route preferences, Pathway suggests the faster option. It isn’t a safety or accessibility rating.'},
   {id: 'verified', re: /verif/, title: 'Not verified',
     text: 'Nobody has checked on site that the route is accessible. Routes come from map data, so kerbs, slopes, lifts and crossings still need checking.'},
   {id: 'straight', re: /straight[- ]?line|illustration/, title: 'Straight-line illustration',
@@ -261,11 +261,14 @@ const alsoIn = (fixed, primary) => ALSO.filter(a => a.intent !== primary && a.re
 /**
  * @param text  what the person typed or chose
  * @param ctx   {awaiting: 'start'|'end'|null, hasRoute: bool}
- * @returns     {intent, text, from, to, fromGPS, prefs: [{key|need, on}], notes, kinds, topic, term, also, conflicts, what}
+ * @returns     {intent, text, from, to, fromGPS, prefs: [{key|need, on}], permanent, notes, kinds, topic, term, also, conflicts, what}
+ *              permanent: the person asked for a lasting change ("always", "from now on"); otherwise preference
+ *              changes are for this journey only.
  */
 function parse(text, ctx = {}) {
   const raw = normalise(text), low = raw.toLowerCase(), fixed = fixTypos(low);
-  const res = {intent: 'unknown', text: raw, prefs: [], notes: [], from: '', to: '', fromGPS: false, also: []};
+  const res = {intent: 'unknown', text: raw, prefs: [], notes: [], from: '', to: '', fromGPS: false, also: [],
+    permanent: /\b(always|from now on|every time|for all (my )?(journeys|trips|routes)|for future (journeys|trips)|in future|by default|save (this|that|these|it) (as|to) my (preferences?|settings))\b/.test(fixed)};
   let m;
   if (!low) return {...res, intent: 'empty'};
   if (/^(restart|start (over|again)|clear( (the )?(chat|conversation))?|reset|new (chat|conversation))\b/.test(fixed)) return {...res, intent: 'restart'};
@@ -378,11 +381,12 @@ function routesReply(snap, {lead} = {}) {
     actions: [{do: 'compare', label: 'Try again'}, {do: 'overview', label: 'Open the planner'}]};
   const one = snap.routes.length === 1, r0 = snap.routes[0], clash = tradeoff(snap);
   return {
-    paras: [lead || ((one ? 'One route' : snap.routes.length + ' route options') + ' from ' + placeName(snap.start) + ' to ' + placeName(snap.end) + (one ? ':' : '. Choose one to select it:'))]
+    paras: [lead || ((one ? 'One route' : snap.routes.length + ' routes') + ' from ' + placeName(snap.start) + ' to ' + placeName(snap.end) + (one ? ':' : '. Choose one:'))]
       .concat(one && r0.sameAs ? ['Both route profiles chose the same path.'] : []),
     cards: cards(snap), after: clash ? [clash] : [],
-    note: ((snap.prefs || {}).stepfree || (snap.prefs || {}).avoidstairs ? 'The wheelchair-profile route avoids stairs recorded in map data. Pathway can’t verify that any route is step-free.' : 'From OpenStreetMap map data. Not verified as accessible.') + (snap.exclude ? ' Avoiding ' + plural(snap.exclude, 'point', 'points') + ' you chose.' : ''),
-    actions: [{do: 'overview', label: 'Show on the map'}].concat(one ? [] : [{do: 'ask', label: 'Which route is better?'}], [{do: 'ask', label: 'What isn’t known?'}]),
+    note: ((snap.prefs || {}).stepfree || (snap.prefs || {}).avoidstairs ? 'From map data. Pathway can’t verify that any route is step-free.' : 'From OpenStreetMap map data. Not verified as accessible.') + (snap.exclude ? ' Avoiding ' + plural(snap.exclude, 'point', 'points') + ' you chose.' : ''),
+    // Choosing a route is the decision here; follow-up questions are in the suggestions under the conversation.
+    actions: [{do: 'overview', label: 'Show on the map', primary: false}],
   };
 }
 /** When two chosen settings pull in different directions on these routes, say so instead of hiding it. */
@@ -391,7 +395,7 @@ function tradeoff(snap) {
   if (!hasRoutes(snap) || snap.routes.length < 2 || !(p.stepfree || p.avoidstairs) || !p.shorter) return '';
   const rec = snap.recommended, other = rec === 0 ? 1 : 0, a = snap.routes[rec], b = snap.routes[other];
   if (a.distance_m - b.distance_m < 50) return '';
-  return 'You asked for fewer stairs and less walking. Here they pull in different directions: the ' + a.label.toLowerCase() + ' has fewer recorded stairs but is ' + fmtDist(a.distance_m - b.distance_m) + ' longer.';
+  return 'Trade-off: the ' + a.label.toLowerCase() + ' has fewer recorded stairs but is ' + fmtDist(a.distance_m - b.distance_m) + ' longer.';
 }
 function reasons(snap) {
   const p = snap.prefs || {}, out = [];
@@ -534,34 +538,39 @@ function termReply(id) {
 }
 
 /** What changed after someone described a need, and what each setting really does. res: from the app's apply(). */
+/** How Ask names a preference inside a sentence: "I'll prefer shorter walking". */
+const PHRASE = {stepfree: 'wheelchair-profile routes', avoidstairs: 'fewer recorded stairs', lifts: 'routes through mapped lifts', shorter: 'shorter walking',
+  fewercrossings: 'fewer road crossings', simpler: 'fewer turns', avoidroads: 'less walking along roads', shelter: 'more underground or indoor walking (experimental)'};
+const andList = xs => xs.length < 3 ? xs.join(' and ') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+/**
+ * A preference change in one or two short sentences, saying whether it's for this journey or saved.
+ * brief: the change came with a journey, so the routes (or a question about them) follow and carry the decision.
+ */
 function prefsReply(res, snap, {brief = false} = {}) {
-  const labels = (snap && snap.prefLabels) || {}, name = k => labels[k] || k;
+  const reply = prefsReplyBody(res, snap, {brief});
+  if ((res.on.length || res.off.length) && !res.permanent) reply.actions = [{do: 'keepprefs', label: 'Save for future journeys', primary: false}].concat(reply.actions || []);
+  return reply;
+}
+function prefsReplyBody(res, snap, {brief = false} = {}) {
+  const labels = (snap && snap.prefLabels) || {}, phrase = k => PHRASE[k] || lc(labels[k] || k);
   const needs = (res.needs || []).filter(n => n.on).map(n => NEEDS[n.need] ? NEEDS[n.need].label : n.need);
   const notNeeds = (res.needs || []).filter(n => !n.on).map(n => NEEDS[n.need] ? NEEDS[n.need].label : n.need);
-  const paras = [], list = [];
-  if (needs.length) paras.push('Noted: ' + needs.join(', ') + '.');
-  if (notNeeds.length) paras.push('Noted: not a ' + notNeeds.join(', ') + '.');
-  const quoted = ks => ks.map(k => '“' + name(k) + '”').join(ks.length === 2 ? ' and ' : ', ');
-  if (brief && res.on.length) {
-    const routed = res.on.filter(k => EFFECTS[k] && EFFECTS[k].effect === 'route'), chosen = res.on.filter(k => !routed.includes(k));
-    // Kept to one line so the route cards that follow are visible on a phone; what the settings do goes in the note at the end.
-    paras.push((needs.length ? paras.pop() + ' ' : '') + 'Turned on ' + quoted(res.on) + '.' + (res.off.length ? ' Turned off ' + quoted(res.off) + '.' : ''));
-    const note = (chosen.length ? (chosen.length === 1 ? quoted(chosen) + ' chooses which of Pathway’s two routes to suggest; it doesn’t' : 'These settings choose which of Pathway’s two routes to suggest; they don’t') + ' find new routes or make a route verified.' : '') +
-      (routed.length ? (chosen.length ? ' ' : '') + '“' + name('lifts') + '” recalculates the routes so lifts aren’t counted as a detour.' : '');
-    return {paras, note, actions: [{do: 'undo', arg: res.before, label: 'Undo settings', primary: false}]};
-  }
-  if (res.on.length) {
-    paras.push((res.on.length === 1 ? 'Turned on “' + name(res.on[0]) + '”.' : 'Turned on:'));
-    if (res.on.length === 1) paras[paras.length - 1] += ' Pathway ' + EFFECTS[res.on[0]].text + '.';
-    else res.on.forEach(k => list.push(name(k) + ': Pathway ' + (EFFECTS[k] ? EFFECTS[k].text : 'uses this when suggesting a route') + '.'));
-  }
-  if (res.off.length) paras.push('Turned off: ' + res.off.map(k => '“' + name(k) + '”').join(', ') + '.' + (res.on.length ? '' : ' Pathway won’t use ' + (res.off.length === 1 ? 'it' : 'them') + ' when suggesting a route.'));
-  if (!res.on.length && !res.off.length) paras.push(needs.length || notNeeds.length ? 'The related route settings were already set that way.' : 'Those settings were already set that way.');
+  const when = res.permanent ? ' on future journeys too' : ' for this journey', paras = [], list = [];
+  const noted = (needs.length ? 'Noted: ' + needs.join(', ') + '. ' : '') + (notNeeds.length ? 'Noted: not a ' + notNeeds.join(', ') + '. ' : '');
+  let line = '';
+  if (res.on.length) line += (res.permanent ? 'Saved. I’ll prefer ' : 'I’ll prefer ') + andList(res.on.map(phrase)) + when + '.';
+  if (res.off.length) line += (line ? ' ' : '') + 'I’ll stop preferring ' + andList(res.off.map(phrase)) + when + '.';
+  if (!res.on.length && !res.off.length) line = needs.length || notNeeds.length ? 'Your route preferences were already set that way.' : 'Those preferences were already set that way.';
+  paras.push((noted + line).trim());
+  const undo = res.on.length || res.off.length ? [{do: 'undo', arg: res.before, label: 'Undo', primary: false}] : [];
+  if (brief) return {paras, note: '', actions: undo}; // the routes that follow say what's verified and what isn't
+  // On its own, say once what the change does and doesn't do.
+  if (res.on.length === 1 && EFFECTS[res.on[0]]) paras.push('Pathway ' + EFFECTS[res.on[0]].text + '.');
+  else res.on.forEach(k => { if (EFFECTS[k]) list.push(cap(phrase(k)) + ': Pathway ' + EFFECTS[k].text + '.'); });
   if (res.off.includes('lifts')) paras.push('Pathway can’t avoid every lift. With a route planned, I can avoid a particular lift on it.');
-  const chooses = res.on.some(k => EFFECTS[k] && EFFECTS[k].effect === 'choose');
-  return {paras, list, note: res.on.length ? (chooses ? 'Pathway works out two routes, standard and wheelchair profile, and these settings choose between them. ' : '') + 'Route settings don’t make a route verified.' : '',
-    actions: res.on.length || res.off.length ? [{do: 'undo', arg: res.before, label: 'Undo', primary: false}] : []};
+  return {paras, list, note: '', actions: undo};
 }
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 function needsReply(notes) {
   const paras = [], actions = [];
   if (notes.includes('vision')) { paras.push('Noted. Pathway has an Audio mode for planning and following a route without the map, with large controls and spoken updates. Turning it on is up to you.'); actions.push({do: 'audiomode', label: 'Turn on Audio mode', primary: false}); }
@@ -667,7 +676,7 @@ function helpReply(snap) {
     note: 'Everything here also works in the planner.', actions: []};
 }
 function suggestions(snap) {
-  if (hasRoutes(snap)) return ['Journey preview', 'Which route is better?', 'Where does the route end?', 'I can’t use these stairs'];
+  if (hasRoutes(snap)) return ['Which route is better?', 'What isn’t known?', 'Journey preview', 'Where does the route end?', 'I can’t use these stairs'];
   return ['Orchard MRT to Paragon', 'I use a wheelchair', 'I can’t walk far', 'What can you do?'];
 }
 
@@ -677,7 +686,7 @@ const kindWord = (kind, n) => (KIND_WORDS[kind] || ['point', 'points'])[n === 1 
 const replyText = r => [].concat(r.paras || [], r.list || [], (r.cards || []).map(cardText), r.after || [], r.note || [], r.question || []).join(' ');
 const api = {kindWord, parse, pickPlace, routesReply, compareReply, unverifiedReply, liveReply, factReply, previewReply, distanceReply, routeEndReply, exitWhichReply, arrivedReply, avoidReply, directionsReply, termReply, prefsReply, needsReply,
   clarifyReply, unknownReply, outsideReply, helpReply, suggestions, reasons, tradeoff, cards, cardText, replyText, fixTypos, stances, needsIn,
-  TERMS, LIVE, FACTS, EFFECTS, NEEDS, fmtTime, fmtDist, PLACE_WORDS};
+  TERMS, LIVE, FACTS, EFFECTS, NEEDS, PHRASE, fmtTime, fmtDist, PLACE_WORDS};
 root.PathwayAsk = api;
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

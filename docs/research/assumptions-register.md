@@ -265,6 +265,30 @@ they'd likely notice; **Low** = friction or wasted effort.
 - **Risk if wrong — Medium:** remove the section and keep only the one-line arrival row.
 - **How to validate:** Scenario A comparison question, *"Did the arrival details change anything you'd do?"*; in interviews, ask how people find entrances today.
 
+### A31. People would rather choose what helps than say who they are (Phase 8)
+- **Group:** everyone, especially disabled people who don't identify with a label, or have several needs.
+- **Why it matters:** Phase 8 replaced the identity choices ("Wheelchair user", "Blind") with functional checkboxes and shortcuts named by what they do. Some people may find labels quicker.
+- **Current evidence:** design rationale only.
+- **Unknown:** whether functional choices are understood, whether anyone misses the old shortcuts, and whether seven route checkboxes are too many.
+- **Risk if wrong — Medium:** bring back optional identity shortcuts that only tick functional boxes.
+- **How to validate:** in a session, ask the person to set Pathway up for their own next journey; note what they look for first and what they say aloud.
+
+### A32. A one-line preference summary is noticed, and explains the suggestion
+- **Group:** everyone.
+- **Why it matters:** the starting settings (wheelchair-profile routes, mapped lifts) change which route is suggested. The summary and the "is suggested because…" line are the only places that say so.
+- **Current evidence:** design rationale; automated tests check the reason is only given when map data supports it.
+- **Unknown:** whether people read either line before choosing a route.
+- **Risk if wrong — High:** people may think the slower route is always "best".
+- **How to validate:** explain-back after Scenario A, *"Why do you think Pathway suggested that route?"*
+
+### A33. "For this journey only" is understood
+- **Group:** Ask Pathway users.
+- **Why it matters:** needs said in the conversation no longer change saved preferences unless saved. People may expect the opposite, or not notice the choice.
+- **Current evidence:** design rationale.
+- **Unknown:** whether people expect a stated need to be remembered, and whether they use "Save for future journeys".
+- **Risk if wrong — Medium.**
+- **How to validate:** in Scenario F, after a need is stated, reload and ask the person what they expect Pathway to remember.
+
 ## What would change the product
 
 Findings that would justify redesign, once observed in sessions (not before):
